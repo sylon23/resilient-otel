@@ -1,0 +1,149 @@
+apiVersion: opentelemetry.io/v1beta1
+kind: OpenTelemetryCollector
+metadata:
+  name: otelcol-agent
+  namespace: otel-observability
+spec:
+  image: otel/opentelemetry-collector-contrib:0.141.0
+  mode: deployment
+
+  # Storage for file_storage extension
+  volumes:
+    - name: otelcol-storage
+      emptyDir: {}
+
+  volumeMounts:
+    - name: otelcol-storage
+      mountPath: /var/lib/otelcol/storage
+
+  config:
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+          http:
+            endpoint: 0.0.0.0:4318
+
+    processors:
+      memory_limiter:
+        check_interval: 1s
+        limit_percentage: 75
+        spike_limit_percentage: 15
+
+      # # Enrich spans with Kubernetes metadata
+      # k8sattributes:
+      #   auth_type: serviceAccount
+      #   extract:
+      #     metadata:
+      #       - k8s.namespace.name
+      #       - k8s.pod.name
+      #       - k8s.node.name
+      #       - k8s.pod.uid
+      #       - container.id
+
+      # # Detect environment + k8s resources
+      # resourcedetection:
+      #   detectors: [env, k8s]
+      #   timeout: 2s
+      #   override: false
+
+      transform:
+        error_mode: ignore
+        trace_statements:
+          - context: span
+            statements:
+              - set(attributes["published_at"], UnixMilli(Now()))
+
+    extensions:
+      file_storage:
+        directory: /var/lib/otelcol/storage
+
+    exporters:
+      kafka:
+        protocol_version: 2.0.0
+        brokers:
+          - kafka-for-otelcol-kafka-brokers.kafka.svc.cluster.local:9092
+        topic: otlp-spans
+        sending_queue:
+          enabled: true
+          storage: file_storage
+          queue_size: 5000
+        retry_on_failure:
+          enabled: true
+          initial_interval: 5s
+          max_interval: 30s
+          max_elapsed_time: 10m
+
+      debug:
+        verbosity: detailed
+
+    service:
+      extensions: [file_storage]
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, transform]
+          exporters: [kafka, debug]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# apiVersion: opentelemetry.io/v1beta1
+# kind: OpenTelemetryCollector
+# metadata:
+#   name: otelcol-agent
+#   namespace: otel-observability
+# spec:
+#   image: otel/opentelemetry-collector-contrib:0.141.0
+#   mode: deployment
+#   # hostNetwork: true
+#   config:
+#     receivers:
+#       otlp:
+#         protocols:
+#           grpc:
+#             endpoint: 0.0.0.0:4317
+#           http:
+#             endpoint: 0.0.0.0:4318
+
+#     processors:
+#       memory_limiter:
+#         check_interval: 1s
+#         limit_percentage: 75
+#         spike_limit_percentage: 15
+#       transform:
+#         error_mode: ignore
+#         trace_statements:
+#           - context: span
+#             statements:
+#               - set(attributes["published_at"], UnixMilli(Now()))
+
+#       extensions:
+#         file_storage: # Define the extension instance
+#         directory: /var/lib/otelcol/storage # Choose a persistent directory
+
+#     exporters:
+#       kafka:
+#         protocol_version: 2.0.0
+#         brokers: kafka-for-otelcol-kafka-brokers.kafka.svc.cluster.local:9092
+#         topic: otlp-spans
+#       debug:
+#         verbosity: detailed
+
+#     service:
+#       pipelines:
+#         traces:
+#           receivers: [otlp]
+#           processors: [memory_limiter, transform]
+#           exporters: [kafka, debug]

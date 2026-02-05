@@ -1,0 +1,140 @@
+apiVersion: opentelemetry.io/v1beta1
+kind: OpenTelemetryCollector
+metadata:
+  name: otelcol-gateway
+  namespace: otel-observability
+spec:
+  image: otel/opentelemetry-collector-contrib:0.141.0
+  mode: deployment
+
+  # Pod-level volumes - PVC can be used here for persistence
+  volumes:
+    - name: otelcol-storage
+      emptyDir: {}
+
+  # Mount volumes into the collector container
+  volumeMounts:
+    - name: otelcol-storage
+      mountPath: /var/lib/otelcol/storage
+
+  config:
+    receivers:
+      kafka:
+        brokers:
+          - kafka-for-otelcol-kafka-brokers.kafka.svc.cluster.local:9092
+        traces:
+          topic: otlp-spans
+        group_id: otelcol-gateway
+        initial_offset: earliest
+
+    processors:
+      memory_limiter:
+        check_interval: 1s
+        limit_percentage: 75
+        spike_limit_percentage: 15
+
+      transform:
+        error_mode: ignore
+        trace_statements:
+          - context: span
+            statements:
+              - set(attributes["consumed_at"], UnixMilli(Now()))
+
+    extensions:
+      file_storage:
+        directory: /var/lib/otelcol/storage
+
+    exporters:
+      otlphttp:
+        endpoint: http://lgtm.otel-observability.svc.cluster.local:4318
+        sending_queue:
+          enabled: true
+          storage: file_storage
+          queue_size: 5000
+        retry_on_failure:
+          enabled: true
+          initial_interval: 5s
+          max_interval: 30s
+          max_elapsed_time: 10m
+
+      debug:
+        verbosity: detailed
+
+    service:
+      extensions: [file_storage]
+      pipelines:
+        traces:
+          receivers: [kafka]
+          processors: [memory_limiter, transform]
+          exporters: [otlphttp, debug]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# apiVersion: opentelemetry.io/v1beta1
+# kind: OpenTelemetryCollector
+# metadata:
+#   name: otelcol-gateway
+#   namespace: otel-observability
+# spec:
+#   image: otel/opentelemetry-collector-contrib:0.141.0
+#   mode: deployment
+#   config:
+#     receivers:
+#       kafka:
+#         brokers: kafka-for-otelcol-kafka-brokers.kafka.svc.cluster.local:9092
+#         traces:
+#           topic: otlp-spans
+#         group_id: otelcol-gateway
+#         initial_offset: earliest
+
+#     processors:
+#       memory_limiter:
+#         check_interval: 1s
+#         limit_percentage: 75
+#         spike_limit_percentage: 15
+#       transform:
+#         error_mode: ignore
+#         trace_statements:
+#           - context: span
+#             statements:
+#               - set(attributes["consumed_at"], UnixMilli(Now()))
+
+#     extensions:
+#         file_storage: # Define the extension instance
+#         directory: /var/lib/otelcol/storage # Choose a persistent directory
+
+#     exporters:
+#       otlphttp:
+#         endpoint: http://lgtm.otel-observability.svc.cluster.local:4318/
+#         sending_queue:
+#           storage: file_storage
+#           queue_size: 5_000 # Increase queue size (default 1000)
+#         retry_on_failure:
+#             initial_interval: 5s
+#         max_interval: 30s
+#         max_elapsed_time: 10m # Increase max retry time (default 300s)
+
+#       debug:
+#         verbosity: detailed
+#     service:
+#       extensions: [file_storage]
+#       pipelines:
+#         traces:
+#           receivers: [kafka]
+#           processors: [memory_limiter, transform]
+#           exporters: [otlphttp, debug]

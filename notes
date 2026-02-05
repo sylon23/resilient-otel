@@ -1,0 +1,58 @@
+Installing Otel operator via Helm chart -  https://github.com/open-telemetry/opentelemetry-helm-charts/tree/main/charts/opentelemetry-operator
+    Install cert manager as prerequisite for Otel operator
+
+    helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts
+
+    helm repo update
+
+    helm install opentelemetry-operator open-telemetry/opentelemetry-operator \
+    --namespace opentelemetry-operator-system \
+    --set "manager.collectorImage.repository=ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-k8s"
+
+
+
+
+Creating Kafka cluster using Strimzi Kafka Operator - https://strimzi.io/docs/operators/latest/deploying.html
+
+Installing Kafka - GitHub otelcol-cookbook/kafka-on-kubernetes at main · jpkrohling/ot…
+
+    Install Strimzi, a Kubernetes Operator for Kafka
+
+    kubectl create ns kafka
+    kubens kafka
+
+    kubectl create -f 'https://strimzi.io/install/latest?namespace=kafka'
+    kubectl wait --for=condition=Available deployments/strimzi-cluster-operator --timeout=300s
+    Install the Kafka cluster and topics for our recipe
+
+    kubectl apply -f kafka-for-otelcol.yaml
+    kubectl wait kafka/kafka-for-otelcol --for=condition=Ready --timeout=300s
+
+    Apply the otelcol agent and gateway manifest files
+
+    kubectl port-forward svc/otelcol-agent 4317:4317 -n otel-observability
+
+
+
+Creating the Lgtm stack - https://github.com/grafana/docker-otel-lgtm
+
+    Create k8s resources
+    kubectl apply -f k8s/lgtm.yaml
+
+    Configure port forwarding
+    kubectl port-forward service/lgtm 3000:3000 4040:4040 4317:4317 4318:4318 9090:9090
+    ***kubectl port-forward service/lgtm 5000:3000 4040:4040  9090:9090 -n otel-observability
+
+
+
+Setting up Telemetrygen https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/cmd/telemetrygen
+    go install github.com/open-telemetry/opentelemetry-collector-contrib/cmd/telemetrygen@latest
+    telemetrygen traces --help
+    kubectl port-forward svc/otelcol-agent-collector  4317:4317 -n otel-observability
+    telemetrygen traces --traces 2 --otlp-insecure --otlp-attributes='recipe="kafka-on-kubernetes"'
+    telemetrygen traces --otlp-insecure --duration 5s
+
+
+Erros/Debugging Tips
+- Otel collector wasn't deployed even after being created until i specified a daploy mode (Daemon set)
+- The default k8s image of the collector doesnt have the kafka exporter, had to use the contrib image
