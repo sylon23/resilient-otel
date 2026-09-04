@@ -1,0 +1,35 @@
+{
+  "resourceMetrics": [
+    {
+      "resource": {
+        "attributes": [
+          { "key": "service.name", "value": { "stringValue": "redaction-rig" } }
+        ]
+      },
+      "scopeMetrics": [
+        {
+          "scope": { "name": "redaction-rig" },
+          "metrics": [
+            {
+              "name": "payment.attempts",
+              "unit": "1",
+              "gauge": {
+                "dataPoints": [
+                  {
+                    "timeUnixNano": "1786000000000000000",
+                    "asInt": "7",
+                    "attributes": [
+                      { "key": "api_key", "value": { "stringValue": "sk_live_CANARYmetricApiKey01234567" } },
+                      { "key": "note", "value": { "stringValue": "pan 4111111111111111 on file" } },
+                      { "key": "service.tier", "value": { "stringValue": "gold" } }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

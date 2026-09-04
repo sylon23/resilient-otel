@@ -1,3 +1,31 @@
+# -----------------------------------------------------------------------------
+# PRODUCTION: Uncomment this PVC and swap the emptyDir volume below for it.
+#
+# Sizing: 10Gi covers the Kafka sending queue (5000 messages * ~2KB avg = ~10MB
+# active, but headroom is needed for spikes and compaction). Adjust to your
+# throughput. Use a storage class that supports ReadWriteOnce with fast I/O
+# (gp3 on EKS, premium-rwo on GKE, managed-premium on AKS).
+#
+# Note: because mode is Deployment (single pod), ReadWriteOnce is sufficient.
+# If you switch to DaemonSet, each pod gets its own PVC via volumeClaimTemplates
+# instead — this manifest would not apply in that case.
+# -----------------------------------------------------------------------------
+# apiVersion: v1
+# kind: PersistentVolumeClaim
+# metadata:
+#   name: otelcol-agent-storage
+#   namespace: otel-observability
+#   labels:
+#     app: otelcol-agent
+#     component: storage
+# spec:
+#   accessModes:
+#     - ReadWriteOnce
+#   storageClassName: gp3          # EKS: gp3 | GKE: premium-rwo | AKS: managed-premium
+#   resources:
+#     requests:
+#       storage: 10Gi
+# ---
 apiVersion: opentelemetry.io/v1beta1
 kind: OpenTelemetryCollector
 metadata:
@@ -7,14 +35,38 @@ spec:
   image: otel/opentelemetry-collector-contrib:0.141.0
   mode: deployment
 
+  # Expose internal telemetry /metrics (Prometheus) on the operator-managed Service
+  ports:
+    - name: monitoring
+      port: 8888
+      protocol: TCP
+      targetPort: 8888
+
   # Storage for file_storage extension
+  # PRODUCTION: Replace emptyDir with the PVC below so the sending queue
+  # survives pod restarts. Apply the PVC manifest at the top of this file first.
   volumes:
     - name: otelcol-storage
       emptyDir: {}
+    # - name: otelcol-storage          # PRODUCTION: uncomment, remove emptyDir above
+    #   persistentVolumeClaim:
+    #     claimName: otelcol-agent-storage
+    - name: varlogpods
+      hostPath:
+        path: /var/log/pods
+    - name: varlibdockercontainers
+      hostPath:
+        path: /var/lib/docker/containers
 
   volumeMounts:
     - name: otelcol-storage
       mountPath: /var/lib/otelcol/storage
+    - name: varlogpods
+      mountPath: /var/log/pods
+      readOnly: true
+    - name: varlibdockercontainers
+      mountPath: /var/lib/docker/containers
+      readOnly: true
 
   config:
     receivers:
@@ -24,6 +76,17 @@ spec:
             endpoint: 0.0.0.0:4317
           http:
             endpoint: 0.0.0.0:4318
+
+      filelog:
+        include: ["/var/log/pods/*/*/*.log"]
+        exclude:
+          - "/var/log/pods/otel-observability_*/*.log"
+          - "/var/log/pods/*/otel-agent*/*.log"
+        include_file_path: true
+        include_file_name: false
+        operators:
+          - type: container
+            id: container-parser
 
     processors:
       memory_limiter:
@@ -48,6 +111,24 @@ spec:
       #   timeout: 2s
       #   override: false
 
+      batch:
+        timeout: 5s
+        send_batch_size: 10000
+
+      batch/logs:
+        timeout: 5s
+        send_batch_size: 1000
+        send_batch_max_size: 1500
+
+      filter/health:
+        error_mode: ignore
+        traces:
+          span:
+            - attributes["http.target"] == "/health"
+            - attributes["url.path"] == "/health"
+            - attributes["http.target"] == "/config"
+            - attributes["url.path"] == "/config"
+
       transform:
         error_mode: ignore
         trace_statements:
@@ -61,10 +142,15 @@ spec:
 
     exporters:
       kafka:
-        protocol_version: 2.0.0
+        protocol_version: 3.0.0
         brokers:
           - kafka-for-otelcol-kafka-brokers.kafka.svc.cluster.local:9092
-        topic: otlp-spans
+        traces:
+          topic: otlp-spans
+        metrics:
+          topic: otlp-metrics
+        logs:
+          topic: otlp-logs
         sending_queue:
           enabled: true
           storage: file_storage
@@ -77,73 +163,39 @@ spec:
 
       debug:
         verbosity: detailed
+        sampling_initial: 5
+        sampling_thereafter: 20
+
 
     service:
+      telemetry:
+        metrics:
+          level: detailed
+          readers:
+            - pull:
+                exporter:
+                  prometheus:
+                    host: '0.0.0.0'
+                    port: 8888
+                    with_resource_constant_labels:
+                      included:
+                        # - service_name
+                        - collector_role
+        resource:
+          # service_name: otelcol-agent
+          collector_role: agent
+
       extensions: [file_storage]
       pipelines:
         traces:
           receivers: [otlp]
-          processors: [memory_limiter, transform]
-          exporters: [kafka, debug]
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# apiVersion: opentelemetry.io/v1beta1
-# kind: OpenTelemetryCollector
-# metadata:
-#   name: otelcol-agent
-#   namespace: otel-observability
-# spec:
-#   image: otel/opentelemetry-collector-contrib:0.141.0
-#   mode: deployment
-#   # hostNetwork: true
-#   config:
-#     receivers:
-#       otlp:
-#         protocols:
-#           grpc:
-#             endpoint: 0.0.0.0:4317
-#           http:
-#             endpoint: 0.0.0.0:4318
-
-#     processors:
-#       memory_limiter:
-#         check_interval: 1s
-#         limit_percentage: 75
-#         spike_limit_percentage: 15
-#       transform:
-#         error_mode: ignore
-#         trace_statements:
-#           - context: span
-#             statements:
-#               - set(attributes["published_at"], UnixMilli(Now()))
-
-#       extensions:
-#         file_storage: # Define the extension instance
-#         directory: /var/lib/otelcol/storage # Choose a persistent directory
-
-#     exporters:
-#       kafka:
-#         protocol_version: 2.0.0
-#         brokers: kafka-for-otelcol-kafka-brokers.kafka.svc.cluster.local:9092
-#         topic: otlp-spans
-#       debug:
-#         verbosity: detailed
-
-#     service:
-#       pipelines:
-#         traces:
-#           receivers: [otlp]
-#           processors: [memory_limiter, transform]
-#           exporters: [kafka, debug]
+          processors: [memory_limiter, filter/health, transform, batch]
+          exporters: [kafka]
+        metrics:
+          receivers: [otlp]
+          processors: [memory_limiter, batch]
+          exporters: [kafka]
+        logs:
+          receivers: [filelog]
+          processors: [memory_limiter]
+          exporters: [kafka]

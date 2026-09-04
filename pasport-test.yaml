@@ -1,0 +1,139 @@
+apiVersion: opentelemetry.io/v1beta1
+kind: OpenTelemetryCollector
+metadata:
+  name: otel-agent-test
+spec:
+  image: otel/opentelemetry-collector-contrib:0.130.0
+  mode: daemonset
+  # Required for filelog receiver to read pod logs from the node
+  volumes:
+    - name: varlog
+      hostPath:
+        path: /var/log
+        type: Directory
+  volumeMounts:
+    - name: varlog
+      mountPath: /var/log
+      readOnly: true
+  config:
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+            max_recv_msg_size_mib: 1000
+          http:
+            endpoint: 0.0.0.0:4318
+      filelog:
+        include: ["/var/log/pods/*/*/*.log"]
+        exclude: ["/var/log/pods/*/otel-agent*/*.log"]
+        include_file_path: true
+        start_at: end
+
+        operators:
+          - type: container
+
+          - type: json_parser
+            parse_from: body
+
+          - type: move
+            from: attributes.body
+            to: body
+            if: 'attributes.body != nil'
+
+      prometheus:
+        config:
+          scrape_configs:
+            - job_name: opentelemetry-collector
+              scrape_interval: 10s
+              static_configs:
+                - targets:
+                    - 127.0.0.1:8888
+    processors:
+      memory_limiter:
+        check_interval: 1s
+        limit_mib: 400
+        spike_limit_mib: 128
+      batch:
+        timeout: 5s
+        send_batch_size: 10000
+      resourcedetection:
+        detectors: [env, system, ec2, eks]
+        timeout: 2s
+      k8sattributes:
+        auth_type: serviceAccount
+        passthrough: false
+        extract:
+          metadata:
+            - k8s.pod.name
+            - k8s.pod.uid
+            - k8s.namespace.name
+            - k8s.node.name
+            - k8s.deployment.name
+            # Add back as needed: k8s.deployment.uid, statefulset/daemonset/job/cronjob/replicaset
+        pod_association:
+          - sources:
+              - from: resource_attribute
+                name: k8s.pod.ip
+          - sources:
+              - from: resource_attribute
+                name: k8s.pod.uid
+          - sources:
+              - from: connection
+      resource:
+          attributes:
+            - key: "service.name"
+              from_attribute: k8s.deployment.name
+              action: upsert
+
+      filter/drop_namespaces:
+        error_mode: ignore
+        logs:
+          log_record:
+            - 'IsMatch(resource.attributes["k8s.namespace.name"], "^(tempo|loki|observability|kube-system|logging)$")'
+
+    exporters:
+      prometheusremotewrite:
+        endpoint: "http://prometheus-kube-prometheus-prometheus.observability.svc.cluster.local:9090/api/v1/write"
+        tls:
+          insecure_skip_verify: true  # Only if using self-signed certs
+        resource_to_telemetry_conversion:
+          enabled: true
+      loki:
+        endpoint: http://loki-gateway.loki.svc.cluster.local/loki/api/v1/push
+        timeout: 15s
+        retry_on_failure:
+          enabled: true
+        sending_queue:
+          enabled: true
+          queue_size: 1000
+          num_consumers: 10
+        headers:
+          X-Scope-OrgID: tenant1
+      otlp/tempo:
+        endpoint: "tempo-distributor.tempo.svc.cluster.local:4317"
+        tls:
+          insecure: true
+    extensions:
+      health_check:
+        endpoint: 0.0.0.0:13133
+    service:
+      extensions: [health_check]
+      telemetry:
+        logs:
+          level: "info"
+        metrics:
+          level: "basic"
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, resourcedetection, k8sattributes, batch]
+          exporters: [otlp/tempo]
+        metrics:
+          receivers: [otlp, prometheus]
+          processors: [memory_limiter, resourcedetection, k8sattributes, batch]
+          exporters: [prometheusremotewrite]
+        logs:
+          receivers: [filelog]
+          processors: [memory_limiter, resourcedetection, k8sattributes, resource, filter/drop_namespaces, batch]
+          exporters: [loki]

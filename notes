@@ -43,6 +43,8 @@ Creating the Lgtm stack - https://github.com/grafana/docker-otel-lgtm
     kubectl port-forward service/lgtm 3000:3000 4040:4040 4317:4317 4318:4318 9090:9090
     ***kubectl port-forward service/lgtm 5000:3000 4040:4040  9090:9090 -n otel-observability
 
+    Access Grafana at http://localhost:30500 (admin:admin)
+    localhost
 
 
 Setting up Telemetrygen https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/cmd/telemetrygen
@@ -56,3 +58,116 @@ Setting up Telemetrygen https://github.com/open-telemetry/opentelemetry-collecto
 Erros/Debugging Tips
 - Otel collector wasn't deployed even after being created until i specified a daploy mode (Daemon set)
 - The default k8s image of the collector doesnt have the kafka exporter, had to use the contrib image
+
+
+Setting up Test app
+    kubectl apply -f test-app.yaml
+    kubectl port-forward svc/sample-node 8080:8080 -n test-space
+    http://localhost:8080/rolldice?rolls=10
+
+
+
+
+Testing auto-instrumentation
+    helm install my-opentelemetry-operator open-telemetry/opentelemetry-operator --namespace opentelemetry-operator-system --create-namespace
+    kubectl get mutatingwebhookconfigurations
+    kubectl get instrumentation -n test-space
+    kubectl describe otelinst -n test-space
+
+
+    kubectl exec -it <pod-name> -n test-space -- sh
+    printenv | grep OTEL
+
+    nc -zv otelcol-agent.otel-observability.svc.cluster.local 4317
+    nslookup otelcol-agent-collector.otel-observability.svc.cluster.local
+
+
+
+    note: until i unistalled and reinstalled the operator, the instrumentation resource did not give detailed output on get. Also the otel mutating webhook was not available
+
+
+Scraping metrics from the collector
+
+    - kubectl create configmap lgtm-prometheus --from-file=prometheus.yaml=/Users/onyinye@paystack.com/Documents/personal-labs/resilient-otel/otel-lgtm-prometheus.yaml -n otel-observability --dry-run=client -o yaml
+    - kubectl apply -f lgtm-prometheus-configmap.yaml\nkubectl apply -f lgtm.yaml
+  in lgtm.yaml
+    - Volume lgtm-prometheus-config from ConfigMap lgtm-prometheus
+    - Mount at /otel-lgtm/prometheus.yaml with subPath: prometheus.yaml (path the image expects)
+    - expose port 8888 on the collectors
+
+
+Dealing with node disk pressure
+    - Stopped unused container
+        rdctl shell
+        df -h (Shows the actual disk usage inside the VM)
+        docker system prune -a --volumes
+    - Remove evicted pods
+        kubectl delete pod --field-selector=status.phase=Failed -A
+        kubectl delete pod --field-selector=status.phase=Succeeded -A
+
+    - Fix rancher not starting up error
+        rdctl set --experimental.virtual-machine.disk-size 120G
+
+
+Querying loki via cli
+    - kubectl port-forward -n loki svc/loki-query-frontend 31000:3100
+
+    - curl -H 'X-Scope-OrgID: tenant1' \
+  'http://127.0.0.1:31000/loki/api/v1/labels'
+
+    - curl -H 'X-Scope-OrgID: tenant1' \
+  'http://127.0.0.1:31000/loki/api/v1/query_range?query=%7Bk8s_pod_name%3D%22forex-engine-6b49795bb4-qj4c4%22%7D&limit=50&start=1700000000000000000&end=1700003600000000000&direction=BACKWARD'
+
+or
+
+    curl -G -H 'X-Scope-OrgID: tenant1' \
+  --data-urlencode 'query={k8s_pod_name="forex-engine-6b49795bb4-qj4c4"}' \
+  --data 'limit=50' \
+  --data 'direction=BACKWARD' \
+  --data 'start=1700000000000000000' \
+  --data 'end=1700003600000000000' \
+  'http://127.0.0.1:31000/loki/api/v1/query_range'
+
+
+
+ Debugging
+    kubectl edit opentelemetrycollector otel-gateway -n otel-observability
+
+    node -e "require('http').get('http://otelcol-agent:4318', res => console.log(res.statusCode))"
+
+    kubectl edit opentelemetrycollector otelcol-gateway -n otel-observability
+
+Kubectl Commands
+    kubectl create configmap lgtm-prometheus --from-file=prometheus.yaml=/<directory>/lgtm-prometheus-configmap.yaml
+    kubectl apply -f lgtm-prometheus-configmap.yaml
+    kubectl apply -f lgtm.yaml
+
+kubectl cp otel-observability/lgtm-d67c64c5d-bc4h5:/otel-lgtm/prometheus/prometheus.yml ./prometheus.yml
+
+
+
+
+NB
+- Collector wasn't rechable via port forwarding with docker internal network, had to use nodeport svc
+
+
+
+
+  kubectl run otel-telemetrygen-metrics \
+  --image=ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:latest \
+  --restart=Never \
+  --rm -it \
+  -- metrics \
+  --otlp-endpoint=172.31.156.214:4317/v1/metrics \
+  --otlp-insecure \
+  --rate=5 \
+  --duration=60s
+
+
+
+
+  WAL troubleshooting
+  kubectl run wal-cleaner --rm -i --restart=Never -n otel-observability \
+    --image=busybox \
+    --overrides='{"spec":{"volumes":[{"name":"storage","persistentVolumeClaim":{"claimName":"otelcol-gateway-storage"}}],"containers":[{"name":"wal-cleaner","image":"busybox","command":["sh","-c","rm -rf
+  /storage/prom_wal/* && echo done"],"volumeMounts":[{"name":"storage","mountPath":"/storage"}]}]}}'

@@ -1,0 +1,81 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: sample-node-clean
+  namespace: test-monitoring
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8080          # Service port
+      targetPort: 8080
+  selector:
+    name: sample-node-clean
+
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    name: sample-node-clean
+  name: sample-node-clean
+  namespace: test-monitoring
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      name: sample-node-clean
+  template:
+    metadata:
+      annotations:  # Move annotations here
+         instrumentation.opentelemetry.io/inject-nodejs: 'monitoring/default-instrumentation'
+        # instrumentation.opentelemetry.io/inject-nodejs: 'true'
+      labels:
+        name: sample-node-clean
+    spec:
+      containers:
+      - env:
+        - name: DD_AGENT_HOST
+          valueFrom:
+            fieldRef:
+              apiVersion: v1
+              fieldPath: status.hostIP
+        name: sample-node
+        # image:  sylon/sample-node-clean:v1
+        image:  sylon/sample-node-clean-amd:v1
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8080
+          protocol: TCP
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "256Mi"
+
+
+
+# kubectl patch deployment forex-engine \
+#   -n engineering \
+#   --type='merge' \
+#   -p '{
+#     "spec": {
+#       "template": {
+#         "metadata": {
+#           "annotations": {
+#             "instrumentation.opentelemetry.io/inject-nodejs": "monitoring/default-instrumentation"
+#           }
+#         }
+#       }
+#     }
+#   }'
+
+
+
+
+
+
+#  kubectl port-forward svc/sample-node 8080:8080 -n test-space
+# http://localhost:8080/rolldice?rolls=10

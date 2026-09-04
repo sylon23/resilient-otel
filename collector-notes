@@ -1,0 +1,123 @@
+Collector Configuration Notes
+==============================
+
+
+
+Storage: emptyDir vs PVC
+-------------------------
+Both collectors currently use emptyDir for the file_storage extension. This means
+the Kafka sending queue (agent + gateway), the Prometheus WAL (gateway), and the
+Loki/otlphttp sending queues (gateway) are all wiped on pod restart.
+
+For production, replace emptyDir with a PVC in each collector. The commented-out
+PVC manifests at the top of otelcol-agent.yaml and otelcol-gateway.yaml have
+the exact config to uncomment. Sizing rationale:
+
+  Agent  - 10Gi: covers the Kafka sending queue (5000 msgs * ~2KB avg) with
+           headroom for spikes and compaction.
+
+  Gateway - 20Gi: covers three sending queues (otlphttp, loki,
+            prometheusremotewrite) plus the Prometheus WAL, which can grow to
+            several GiB during prolonged backend outages.
+
+Use a storage class with fast sequential I/O since WAL writes are append-heavy:
+  EKS  - gp3 (set throughput to 250 MiB/s)
+  GKE  - premium-rwo
+  AKS  - managed-premium
+
+
+
+Deployment vs DaemonSet
+------------------------
+Both collectors are currently mode: deployment (single pod). This is fine for
+the gateway. For the agent, deployment means filelog only reads logs from the
+node the pod is scheduled on — not all nodes.
+
+To collect logs from every node, switch the agent to mode: daemonset.
+
+
+
+Storage with DaemonSet
+-----------------------
+A DaemonSet runs one pod per node, so a single PVC cannot be shared across pods
+(ReadWriteOnce only allows one pod on one node at a time).
+
+The solution is volumeClaimTemplates — Kubernetes creates a separate PVC per pod
+automatically, giving each node's collector its own dedicated storage:
+
+  spec:
+    mode: daemonset
+    volumeClaimTemplates:
+      - metadata:
+          name: otelcol-storage
+        spec:
+          accessModes:
+            - ReadWriteOnce
+          storageClassName: gp3
+          resources:
+            requests:
+              storage: 10Gi   # per node — total cost = 10Gi * number of nodes
+
+When using volumeClaimTemplates, remove the volumes entry for otelcol-storage
+entirely. The volumeMounts section stays unchanged.
+
+Important: Kubernetes does NOT auto-delete PVCs when a DaemonSet pod is removed
+(e.g. node scaled down). Orphaned PVCs must be deleted manually to avoid
+accumulating storage costs.
+
+  Deployment + PVC          |  DaemonSet + volumeClaimTemplates
+  --------------------------|-------------------------------------------
+  1 PVC total               |  1 PVC per node
+  You apply it manually     |  Kubernetes creates them automatically
+  ReadWriteOnce             |  ReadWriteOnce (isolated per pod)
+  PVC persists on delete    |  PVCs persist on pod removal (manual cleanup)
+
+
+
+Kafka Protocol Version
+-----------------------
+The agent Kafka exporter is set to protocol_version: 3.0.0, aligned with
+Strimzi KRaft mode which requires Kafka 3.x.
+
+To verify the broker version being used:
+  kubectl exec -n kafka -it <kafka-pod> -- \
+    kafka-broker-api-versions.sh --bootstrap-server localhost:9092 | head -5
+
+For AWS MSK, check via:
+  aws kafka describe-cluster --cluster-arn <arn> \
+    --query 'ClusterInfo.CurrentBrokerSoftwareInfo.KafkaVersion' \
+    --output text
+
+Set protocol_version to match the broker version exactly. For MSK Serverless,
+use 2.7.0 or higher (minimum supported).
+
+
+
+Batch Processor Placement
+--------------------------
+The batch processor must come after memory_limiter in every pipeline. If batch
+comes first, it can accumulate a large batch in memory before memory_limiter
+gets a chance to check limits, causing OOM.
+
+  Correct:   [memory_limiter, transform, batch]
+  Incorrect: [batch, memory_limiter, transform]
+
+The gateway receives records from Kafka one at a time, making batch especially
+important there — without it, each record triggers a separate HTTP call to
+Loki, Tempo, and Prometheus.
+
+
+
+Log Collection
+--------------
+The filelog receiver on the agent collects from two paths:
+  /var/log/pods/*/*/*.log               - Kubernetes (CRI format)
+  /var/lib/docker/containers/*/*-json.log - Docker (JSON format)
+
+The container operator auto-detects and parses both formats. No separate
+operator config is needed per runtime.
+
+Logs flow: filelog (agent) -> Kafka (otlp-logs topic) -> gateway -> Loki
+
+The Loki push endpoint is port 3100 on the LGTM service. This port was added
+to lgtm.yaml to expose it — it is not exposed by default in grafana/otel-lgtm.

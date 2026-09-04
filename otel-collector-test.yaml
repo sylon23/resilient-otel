@@ -1,0 +1,107 @@
+apiVersion: opentelemetry.io/v1beta1
+kind: OpenTelemetryCollector
+metadata:
+  name: test-otel-agent
+presets:
+    hostMetrics:
+      enabled: true
+    kubeletMetrics:
+      enabled: true
+    kubernetesAttributes:
+      enabled: true
+      extractAllPodLabels: true
+    logsCollection:
+      enabled: true
+spec:
+  image: otel/opentelemetry-collector-contrib:0.130.0
+  mode: daemonset
+
+  config:
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+            max_recv_msg_size_mib: 1000
+          http:
+            endpoint: 0.0.0.0:4318
+
+    processors:
+      memory_limiter:
+        check_interval: 1s
+        limit_mib: 400
+        spike_limit_mib: 128
+
+      batch:
+        timeout: 5s
+        send_batch_size: 10000
+
+      resourcedetection:
+        detectors: [env, system, ec2, eks]
+        timeout: 2s
+
+      transform/log_body_extraction:
+        error_mode: ignore
+        log_statements:
+          - context: log
+            statements:
+              - 'set(attributes["parsed_json"], ParseJSON(body))'
+              - 'set(attributes["msg"], attributes["parsed_json"]["msg"])'
+              - 'set(attributes["message"], attributes["parsed_json"]["message"])'
+
+    exporters:
+      prometheusremotewrite:
+        endpoint: http://prometheus-kube-prometheus-prometheus.observability.svc.cluster.local:9090/api/v1/write
+        tls:
+          insecure_skip_verify: true
+        resource_to_telemetry_conversion:
+          enabled: true
+
+      debug:
+        verbosity: detailed
+
+      loki:
+        endpoint: http://loki-gateway.loki.svc.cluster.local/loki/api/v1/push
+        timeout: 15s
+        retry_on_failure:
+          enabled: true
+        sending_queue:
+          enabled: true
+          queue_size: 1000
+          num_consumers: 10
+        headers:
+          X-Scope-OrgID: tenant1
+
+      otlp/tempo:
+        endpoint: tempo-distributor.tempo.svc.cluster.local:4317
+        tls:
+          insecure: true
+
+    extensions:
+      health_check:
+        endpoint: 0.0.0.0:13133
+
+    service:
+      extensions: [health_check]
+
+      telemetry:
+        logs:
+          level: info
+        metrics:
+          level: none
+
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, resourcedetection, k8sattributes, batch]
+          exporters: [otlp/tempo, debug]
+
+        metrics:
+          receivers: [otlp, hostmetrics, kubeletstats]
+          processors: [memory_limiter, resourcedetection, k8sattributes, batch]
+          exporters: [prometheusremotewrite]
+
+        logs:
+          receivers: [filelog, otlp]
+          processors: [memory_limiter, resourcedetection, k8sattributes, transform/log_body_extraction, batch]
+          exporters: [loki]

@@ -1,0 +1,141 @@
+config:
+  exporters:
+    debug:
+      verbosity: detailed
+    loki:
+      endpoint: http://loki-gateway.loki.svc.cluster.local/loki/api/v1/push
+      headers:
+        X-Scope-OrgID: tenant1
+      retry_on_failure:
+        enabled: true
+      sending_queue:
+        enabled: true
+        num_consumers: 10
+        queue_size: 1000
+      timeout: 15s
+    otlp/tempo:
+      endpoint: tempo-distributor.tempo.svc.cluster.local:4317
+      tls:
+        insecure: true
+    prometheusremotewrite:
+      endpoint: http://prometheus-kube-prometheus-prometheus.observability.svc.cluster.local:9090/api/v1/write
+      resource_to_telemetry_conversion:
+        enabled: true
+      tls:
+        insecure_skip_verify: true
+  extensions:
+    health_check:
+      endpoint: 0.0.0.0:13133
+  processors:
+    k8sattributes:
+      extract:
+        labels:
+        - from: pod
+          key: app.kubernetes.io/name
+          tag_name: service.name
+        - from: pod
+          key: k8s-app
+          tag_name: service.name
+        metadata:
+        - k8s.namespace.name
+        - k8s.pod.name
+        - k8s.node.name
+        - container.image.name
+        - container.image.tag
+      passthrough: false
+    resourcedetection:
+      detectors:
+      - env
+      - system
+      - ec2
+      - eks
+      timeout: 2s
+    transform/log_body_extraction:
+      error_mode: ignore
+      log_statements:
+      - context: log
+        statements:
+        - set(attributes["parsed_json"], ParseJSON(body))
+        - set(attributes["msg"], attributes["parsed_json"]["msg"])
+        - set(attributes["message"], attributes["parsed_json"]["message"])
+  receivers:
+    filelog:
+      include:
+      - /var/log/pods/*/*/*.log
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+    prometheus:
+      config:
+        scrape_configs:
+        - job_name: opentelemetry-collector
+          scrape_interval: 10s
+          static_configs:
+          - targets:
+            - 0.0.0.0:8888
+  service:
+    extensions:
+    - health_check
+    pipelines:
+      logs:
+        exporters:
+        - loki
+        processors:
+        - k8sattributes
+        - resourcedetection
+        - transform/log_body_extraction
+        receivers:
+        - filelog
+      metrics:
+        exporters:
+        - prometheusremotewrite
+        processors:
+        - resourcedetection
+        receivers:
+        - otlp
+        - prometheus
+        - kubeletstats
+        - hostmetrics
+      traces:
+        exporters:
+        - otlp/tempo
+        - debug
+        processors:
+        - resourcedetection
+        receivers:
+        - otlp
+    telemetry:
+      logs:
+        level: info
+      metrics:
+        level: none
+fullnameOverride: opentelemetry-collector
+image:
+  repository: otel/opentelemetry-collector-contrib
+  tag: 0.130.0
+mode: daemonset
+presets:
+  hostMetrics:
+    enabled: true
+  kubeletMetrics:
+    enabled: true
+  kubernetesAttributes:
+    enabled: true
+    extractAllPodAnnotations: true
+    extractAllPodLabels: true
+  logsCollection:
+    enabled: true
+resources:
+  limits:
+    cpu: 1000m
+    memory: 2Gi
+  requests:
+    cpu: 500m
+    memory: 1Gi
+service:
+  enabled: true
+  internalTrafficPolicy: Local
+  type: ClusterIP

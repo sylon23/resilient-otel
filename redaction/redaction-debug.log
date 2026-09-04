@@ -1,0 +1,386 @@
+2026-08-21T05:06:57.004Z	info	Traces	{"resource": {"service.instance.id": "641b1833-888b-4213-9e48-f56914613c2a", "service.name": "otelcol-contrib", "service.version": "0.153.0"}, "otelcol.component.id": "debug", "otelcol.component.kind": "exporter", "otelcol.signal": "traces", "resource spans": 1, "spans": 8}
+2026-08-21T05:06:57.006Z	info	ResourceSpans #0
+Resource SchemaURL: 
+Resource attributes:
+     -> service.name: Str(redaction-rig)
+     -> deployment.environment: Str(local)
+     -> app.secret_token: Str(****)
+     -> redaction.masked.keys: Str(app.secret_token)
+     -> redaction.masked.count: Int(1)
+ScopeSpans #0
+ScopeSpans SchemaURL: 
+InstrumentationScope redaction-rig 
+Span #0
+    Trace ID       : 5b8efff798038103d269b633813fc60c
+    Parent ID      : 
+    ID             : 1000000000000001
+    Name           : GET /v1/balance
+    Kind           : Server
+    Start time     : 2026-08-06 07:06:40 +0000 UTC
+    End time       : 2026-08-06 07:06:41 +0000 UTC
+    Status code    : Unset
+    Status message : 
+    DroppedAttributesCount: 0
+    DroppedEventsCount: 0
+    DroppedLinksCount: 0
+Attributes:
+     -> http.request.header.authorization: Str(****)
+     -> http.request.header.x-api-key: Str(****)
+     -> http.request.header.cookie: Str(****)
+     -> http.response.header.set-cookie: Str(****)
+     -> http.request.header.x-paystack-signature: Str(****)
+     -> http.request.header.x-amz-security-token: Str(****)
+     -> http.request.header.content-type: Str(application/json)
+     -> http.request.header.user-agent: Str(Mozilla/5.0 (Macintosh))
+     -> http.response.status_code: Int(200)
+     -> redaction.masked.keys: Str(http.request.header.authorization,http.request.header.cookie,http.request.header.x-amz-security-token,http.request.header.x-api-key,http.request.header.x-paystack-signature,http.response.header.set-cookie)
+     -> redaction.masked.count: Int(6)
+Span #1
+    Trace ID       : 5b8efff798038103d269b633813fc60c
+    Parent ID      : 
+    ID             : 1000000000000002
+    Name           : db.connect
+    Kind           : Client
+    Start time     : 2026-08-06 07:06:40 +0000 UTC
+    End time       : 2026-08-06 07:06:41 +0000 UTC
+    Status code    : Unset
+    Status message : 
+    DroppedAttributesCount: 0
+    DroppedEventsCount: 0
+    DroppedLinksCount: 0
+Attributes:
+     -> db.user.password: Str(****)
+     -> app.client_secret: Str(****)
+     -> aws.access_key: Str(****)
+     -> vault.private_key: Str(****)
+     -> github.token: Str(****)
+     -> slack.webhook: Str(****)
+     -> messaging.kafka.message.key: Str(order-42)
+     -> aws.account.id: Str(482694446005)
+     -> redaction.masked.keys: Str(app.client_secret,aws.access_key,db.user.password,github.token,slack.webhook,vault.private_key)
+     -> redaction.masked.count: Int(6)
+Span #2
+    Trace ID       : 5b8efff798038103d269b633813fc60c
+    Parent ID      : 
+    ID             : 1000000000000003
+    Name           : POST /charge
+    Kind           : Server
+    Start time     : 2026-08-06 07:06:40 +0000 UTC
+    End time       : 2026-08-06 07:06:41 +0000 UTC
+    Status code    : Unset
+    Status message : 
+    DroppedAttributesCount: 0
+    DroppedEventsCount: 0
+    DroppedLinksCount: 0
+Attributes:
+     -> payment.card_number: Str(****)
+     -> payment.cvv: Str(****)
+     -> payment.exp_month: Str(****)
+     -> checkout.note: Str(paid with ****, ****, ****, ref ORD-99)
+     -> payment.card.number: Str(****)
+     -> card.unionpay: Str(****)
+     -> card.diners: Str(****)
+     -> card.jcb: Str(****)
+     -> card.maestro: Str(****)
+     -> card.verve: Str(****)
+     -> card.amex: Str(****)
+     -> card.mc2series: Str(****)
+     -> card.discover: Str(****)
+     -> order.reference: Str(ORD-99)
+     -> card.as_int: Str(****)
+     -> card.as_double: Str(****)
+     -> dlp.luhn_valid: Bool(true)
+     -> redaction.masked.keys: Str(card.amex,card.as_double,card.as_int,card.diners,card.discover,card.jcb,card.maestro,card.mc2series,card.unionpay,card.verve,checkout.note,payment.card.number,payment.card_number,payment.cvv,payment.exp_month)
+     -> redaction.masked.count: Int(15)
+     -> redaction.ignored.count: Int(1)
+Span #3
+    Trace ID       : 5b8efff798038103d269b633813fc60c
+    Parent ID      : 
+    ID             : 1000000000000004
+    Name           : GET /transaction/verify
+    Kind           : Server
+    Start time     : 2026-08-06 07:06:40 +0000 UTC
+    End time       : 2026-08-06 07:06:41 +0000 UTC
+    Status code    : Unset
+    Status message : 
+    DroppedAttributesCount: 0
+    DroppedEventsCount: 0
+    DroppedLinksCount: 0
+Attributes:
+     -> url.full: Str(https://api.paystack.co/transaction/verify?access_token=REDACTED&reference=ORD-99&api_key=REDACTED&page=2&callback_token=REDACTED&merchant_secret=REDACTED&x_api_key=REDACTED&status_code=200&currency_code=NGN)
+     -> http.url: Str(https://svcuser:REDACTED@internal.billing.svc/health)
+     -> url.query: Str(token=REDACTED&page=2&signature=REDACTED)
+     -> http.target: Str(/v1/charge?card=REDACTED&cvv=REDACTED&amount=5000)
+     -> url.path: Str(/verify/****)
+     -> app.repo_url: Str(https://REDACTED@github.com/PaystackHQ/x)
+     -> app.callback_url: Str(https://merchant.example/cb?access_token=REDACTED&ref=KEEPME)
+     -> dlp.url_credentials: Bool(true)
+     -> redaction.masked.keys: Str(url.path)
+     -> redaction.masked.count: Int(1)
+     -> redaction.ignored.count: Int(1)
+Span #4
+    Trace ID       : 5b8efff798038103d269b633813fc60c
+    Parent ID      : 
+    ID             : 1000000000000005
+    Name           : SELECT paystack.users
+    Kind           : Client
+    Start time     : 2026-08-06 07:06:40 +0000 UTC
+    End time       : 2026-08-06 07:06:41 +0000 UTC
+    Status code    : Unset
+    Status message : 
+    DroppedAttributesCount: 0
+    DroppedEventsCount: 0
+    DroppedLinksCount: 0
+Attributes:
+     -> db.system: Str(postgresql)
+     -> db.statement: Str(SELECT id, pan FROM users_2024 WHERE email = ? AND card = ? AND amount > ? LIMIT ?)
+     -> db.query.text: Str(INSERT INTO cards (pan, cvv) VALUES (?, ?))
+     -> db.connection_string: Str(postgresql://appuser:REDACTED@db.internal:5432/paystack?sslmode=require&password=REDACTED)
+     -> dlp.url_credentials: Bool(true)
+     -> redaction.ignored.count: Int(1)
+Span #5
+    Trace ID       : 5b8efff798038103d269b633813fc60c
+    Parent ID      : 
+    ID             : 1000000000000006
+    Name           : GET /card/****/refund/****?token=REDACTED
+    Kind           : Server
+    Start time     : 2026-08-06 07:06:40 +0000 UTC
+    End time       : 2026-08-06 07:06:41 +0000 UTC
+    Status code    : Unset
+    Status message : 
+    DroppedAttributesCount: 0
+    DroppedEventsCount: 0
+    DroppedLinksCount: 0
+Attributes:
+     -> http.method: Str(GET)
+     -> card.number: Str(****)
+     -> dlp.luhn_valid: Bool(false)
+     -> redaction.masked.keys: Str(card.number)
+     -> redaction.masked.count: Int(1)
+     -> redaction.ignored.count: Int(1)
+Span #6
+    Trace ID       : 5b8efff798038103d269b633813fc60c
+    Parent ID      : 
+    ID             : 1000000000000007
+    Name           : GET /v1/transaction/verify
+    Kind           : Server
+    Start time     : 2026-08-06 07:06:40 +0000 UTC
+    End time       : 2026-08-06 07:06:41 +0000 UTC
+    Status code    : Unset
+    Status message : 
+    DroppedAttributesCount: 0
+    DroppedEventsCount: 0
+    DroppedLinksCount: 0
+Attributes:
+     -> http.method: Str(GET)
+     -> http.response.status_code: Int(200)
+     -> net.peer.name: Str(api.paystack.co)
+     -> messaging.kafka.message.key: Str(order-42)
+     -> k8s.pod.uid: Str(8f3a1c2e-4b5d-6e7f-8a9b-0c1d2e3f4a5b)
+Span #7
+    Trace ID       : 5b8efff798038103d269b633813fc60c
+    Parent ID      : 
+    ID             : 1000000000000008
+    Name           : retry.attempt
+    Kind           : Internal
+    Start time     : 2026-08-06 07:06:40 +0000 UTC
+    End time       : 2026-08-06 07:06:41 +0000 UTC
+    Status code    : Unset
+    Status message : 
+    DroppedAttributesCount: 0
+    DroppedEventsCount: 0
+    DroppedLinksCount: 0
+Attributes:
+     -> retry.count: Int(2)
+Events:
+SpanEvent #0
+     -> Name: request.retried
+     -> Timestamp: 2026-08-06 07:06:40.5 +0000 UTC
+     -> DroppedAttributesCount: 0
+     -> Attributes::
+          -> http.request.header.authorization: Str(****)
+          -> redaction.masked.keys: Str(http.request.header.authorization)
+          -> redaction.masked.count: Int(1)
+	{"resource": {"service.instance.id": "641b1833-888b-4213-9e48-f56914613c2a", "service.name": "otelcol-contrib", "service.version": "0.153.0"}, "otelcol.component.id": "debug", "otelcol.component.kind": "exporter", "otelcol.signal": "traces"}
+2026-08-21T05:06:57.010Z	info	Metrics	{"resource": {"service.instance.id": "641b1833-888b-4213-9e48-f56914613c2a", "service.name": "otelcol-contrib", "service.version": "0.153.0"}, "otelcol.component.id": "debug", "otelcol.component.kind": "exporter", "otelcol.signal": "metrics", "resource metrics": 1, "metrics": 3, "data points": 3}
+2026-08-21T05:06:57.010Z	info	ResourceMetrics #0
+Resource SchemaURL: 
+Resource attributes:
+     -> service.name: Str(redaction-rig)
+     -> deployment.environment: Str(local)
+     -> app.secret_token: Str(****)
+     -> redaction.masked.keys: Str(app.secret_token)
+     -> redaction.masked.count: Int(1)
+ScopeMetrics #0
+ScopeMetrics SchemaURL: 
+InstrumentationScope github.com/open-telemetry/opentelemetry-collector-contrib/connector/countconnector 
+Metric #0
+Descriptor:
+     -> Name: dlp_url_credentials
+     -> Description: Spans that carried credentials in a URL
+     -> Unit: 
+     -> DataType: Sum
+     -> IsMonotonic: true
+     -> AggregationTemporality: Delta
+NumberDataPoints #0
+StartTimestamp: 2026-08-06 07:06:40 +0000 UTC
+Timestamp: 2026-08-06 07:06:41 +0000 UTC
+Value: 2
+Metric #1
+Descriptor:
+     -> Name: dlp_pan_detected
+     -> Description: Spans where a Luhn-verified PAN was present
+     -> Unit: 
+     -> DataType: Sum
+     -> IsMonotonic: true
+     -> AggregationTemporality: Delta
+NumberDataPoints #0
+StartTimestamp: 2026-08-06 07:06:40 +0000 UTC
+Timestamp: 2026-08-06 07:06:41 +0000 UTC
+Value: 1
+Metric #2
+Descriptor:
+     -> Name: trace.span.event.count
+     -> Description: The number of span events observed.
+     -> Unit: 
+     -> DataType: Sum
+     -> IsMonotonic: true
+     -> AggregationTemporality: Delta
+NumberDataPoints #0
+StartTimestamp: 2026-08-06 07:06:40.5 +0000 UTC
+Timestamp: 2026-08-06 07:06:40.5 +0000 UTC
+Value: 1
+	{"resource": {"service.instance.id": "641b1833-888b-4213-9e48-f56914613c2a", "service.name": "otelcol-contrib", "service.version": "0.153.0"}, "otelcol.component.id": "debug", "otelcol.component.kind": "exporter", "otelcol.signal": "metrics"}
+2026-08-21T05:06:57.045Z	info	Metrics	{"resource": {"service.instance.id": "641b1833-888b-4213-9e48-f56914613c2a", "service.name": "otelcol-contrib", "service.version": "0.153.0"}, "otelcol.component.id": "debug", "otelcol.component.kind": "exporter", "otelcol.signal": "metrics", "resource metrics": 1, "metrics": 1, "data points": 1}
+2026-08-21T05:06:57.046Z	info	ResourceMetrics #0
+Resource SchemaURL: 
+Resource attributes:
+     -> service.name: Str(redaction-rig)
+ScopeMetrics #0
+ScopeMetrics SchemaURL: 
+InstrumentationScope github.com/open-telemetry/opentelemetry-collector-contrib/connector/countconnector 
+Metric #0
+Descriptor:
+     -> Name: dlp_pan_in_log_body
+     -> Description: Log records with a Luhn-verified PAN in the body
+     -> Unit: 
+     -> DataType: Sum
+     -> IsMonotonic: true
+     -> AggregationTemporality: Delta
+NumberDataPoints #0
+StartTimestamp: 2026-08-06 07:06:40 +0000 UTC
+Timestamp: 2026-08-06 07:06:40 +0000 UTC
+Value: 3
+	{"resource": {"service.instance.id": "641b1833-888b-4213-9e48-f56914613c2a", "service.name": "otelcol-contrib", "service.version": "0.153.0"}, "otelcol.component.id": "debug", "otelcol.component.kind": "exporter", "otelcol.signal": "metrics"}
+2026-08-21T05:06:57.046Z	info	Logs	{"resource": {"service.instance.id": "641b1833-888b-4213-9e48-f56914613c2a", "service.name": "otelcol-contrib", "service.version": "0.153.0"}, "otelcol.component.id": "debug", "otelcol.component.kind": "exporter", "otelcol.signal": "logs", "resource logs": 1, "log records": 7}
+2026-08-21T05:06:57.046Z	info	ResourceLog #0
+Resource SchemaURL: 
+Resource attributes:
+     -> service.name: Str(redaction-rig)
+ScopeLogs #0
+ScopeLogs SchemaURL: 
+InstrumentationScope redaction-rig 
+LogRecord #0
+ObservedTimestamp: 1970-01-01 00:00:00 +0000 UTC
+Timestamp: 2026-08-06 07:06:40 +0000 UTC
+SeverityText: INFO
+SeverityNumber: Info(9)
+Body: Str(charge ok card=REDACTED authorization=REDACTED **** token=REDACTED password=REDACTED)
+Attributes:
+     -> http.request.header.cookie: Str(****)
+     -> redaction.masked.keys: Str(http.request.header.cookie)
+     -> redaction.masked.count: Int(1)
+     -> redaction.body.masked.keys: Str(body)
+     -> redaction.body.masked.count: Int(1)
+Trace ID: 
+Span ID: 
+Flags: 0
+LogRecord #1
+ObservedTimestamp: 1970-01-01 00:00:00 +0000 UTC
+Timestamp: 2026-08-06 07:06:40 +0000 UTC
+SeverityText: INFO
+SeverityNumber: Info(9)
+Body: Str(order-42 completed for users_2024 in 35ms at ts=1786000000000000000)
+Trace ID: 
+Span ID: 
+Flags: 0
+LogRecord #2
+ObservedTimestamp: 1970-01-01 00:00:00 +0000 UTC
+Timestamp: 2026-08-06 07:06:40 +0000 UTC
+SeverityText: INFO
+SeverityNumber: Info(9)
+Body: Str(settlement for unlisted brand **** complete)
+Attributes:
+     -> dlp.pan_in_body: Bool(true)
+     -> redaction.ignored.count: Int(1)
+Trace ID: 
+Span ID: 
+Flags: 0
+LogRecord #3
+ObservedTimestamp: 1970-01-01 00:00:00 +0000 UTC
+Timestamp: 2026-08-06 07:06:40 +0000 UTC
+SeverityText: INFO
+SeverityNumber: Info(9)
+Body: Str(ts=**** charged unlisted **** ok)
+Attributes:
+     -> dlp.pan_in_body: Bool(true)
+     -> redaction.ignored.count: Int(1)
+Trace ID: 
+Span ID: 
+Flags: 0
+LogRecord #4
+ObservedTimestamp: 1970-01-01 00:00:00 +0000 UTC
+Timestamp: 2026-08-06 07:06:40 +0000 UTC
+SeverityText: INFO
+SeverityNumber: Info(9)
+Body: Str({"service": "charge-api", "type": "request", "level": "info", "environment": "staging", "age": 12, "endpoint": "/v1/charge?access_token=REDACTED&ref=ORD-99", "tag": "charge", "payload": {"verb": "POST", "client": "102.89.34.1", "headers": {"authorization": "REDACTED", "x-api-key": "REDACTED", "cookie": "REDACTED", "content-type": "application/json"}, "query": {"access_token": "REDACTED"}, "body": {"card": {"number": "****", "cvv": "REDACTED", "expiry_month": "REDACTED", "pin": "REDACTED"}, "amount": 5000, "email": "ada@paystack.co", "status_code": 200, "code": "charge_ok", "shipping": "lagos", "session_id": "REDACTED"}}})
+Attributes:
+     -> dlp.pan_in_body: Bool(true)
+     -> redaction.ignored.count: Int(1)
+Trace ID: 
+Span ID: 
+Flags: 0
+LogRecord #5
+ObservedTimestamp: 1970-01-01 00:00:00 +0000 UTC
+Timestamp: 2026-08-06 07:06:40 +0000 UTC
+SeverityText: INFO
+SeverityNumber: Info(9)
+Body: Str({"service": "charge-api", "type": "response", "level": "info", "age": 41, "endpoint": "/v1/charge", "tag": "charge", "payload": {"verb": "POST", "client": "102.89.34.1", "status": 200, "body": {"reference": "ORD-99", "authorization_code": "REDACTED", "amount": 5000}}})
+Trace ID: 
+Span ID: 
+Flags: 0
+LogRecord #6
+ObservedTimestamp: 1970-01-01 00:00:00 +0000 UTC
+Timestamp: 2026-08-06 07:06:40 +0000 UTC
+SeverityText: ERROR
+SeverityNumber: Error(17)
+Body: Str({"application":"paystack-api","ddsource":"pstk-backend-production-eb","log-tag":"paystack-api","environment":"prod","level":"error","payload":{"body":{"message":"Invalid key","description":""},"verb":"POST","client":"34.252.160.94","headers":{"cf-ray":"*","content-length":"[123-144]","x-geo-region":"Leinster","cf-connecting-ip":"34.252.160.94","x-geo-city":"Dublin","cdn-loop":"cloudflare; loops=1; subreqs=1","x-pstk-authorizer-headers":"{}","user-agent":"axios/1.12.2","x-amzn-apigateway-api-id":"7m0e2gppol","authorization":"REDACTED","content-type":"application/json","cf-ipcountry":"IE","x-amzn-trace-id":"Self=*;Root=*","host":"api","x-forwarded-proto":"https","cf-ew-via":"15","x-forwarded-port":"443","age":0,"tag":"*","connection":"close","cf-visitor":"{\"scheme\":\"https\"}","accept-encoding":"gzip","accept":"application/json, text/plain, */*","x-forwarded-for":"34.252.160.94, 162.158.XXX.XXX, 172.31.XXX.XXX"},"classification":"auth"},"logstash-source":"new-prod-pods-eb","instanceId":"*","age":[57-62],"endpoint":"/transaction/charge_authorization","dd":{"trace_id":"[1721208786896622340-9015850156125847600]","version":"master-1e0d7560","span_id":"[1721208786896622340-9015850156125847600]","service":"paystack-api","env":"prod"},"service":"paystack-api","type":"error","logSource":"filebeat-elastickeanstalk","serverName":"*"})
+Trace ID: 
+Span ID: 
+Flags: 0
+	{"resource": {"service.instance.id": "641b1833-888b-4213-9e48-f56914613c2a", "service.name": "otelcol-contrib", "service.version": "0.153.0"}, "otelcol.component.id": "debug", "otelcol.component.kind": "exporter", "otelcol.signal": "logs"}
+2026-08-21T05:06:57.068Z	info	Metrics	{"resource": {"service.instance.id": "641b1833-888b-4213-9e48-f56914613c2a", "service.name": "otelcol-contrib", "service.version": "0.153.0"}, "otelcol.component.id": "debug", "otelcol.component.kind": "exporter", "otelcol.signal": "metrics", "resource metrics": 1, "metrics": 1, "data points": 1}
+2026-08-21T05:06:57.068Z	info	ResourceMetrics #0
+Resource SchemaURL: 
+Resource attributes:
+     -> service.name: Str(redaction-rig)
+ScopeMetrics #0
+ScopeMetrics SchemaURL: 
+InstrumentationScope redaction-rig 
+Metric #0
+Descriptor:
+     -> Name: payment.attempts
+     -> Description: 
+     -> Unit: 1
+     -> DataType: Gauge
+NumberDataPoints #0
+Data point attributes:
+     -> api_key: Str(****)
+     -> note: Str(pan **** on file)
+     -> service.tier: Str(gold)
+     -> redaction.masked.keys: Str(api_key,note)
+     -> redaction.masked.count: Int(2)
+StartTimestamp: 1970-01-01 00:00:00 +0000 UTC
+Timestamp: 2026-08-06 07:06:40 +0000 UTC
+Value: 7
+	{"resource": {"service.instance.id": "641b1833-888b-4213-9e48-f56914613c2a", "service.name": "otelcol-contrib", "service.version": "0.153.0"}, "otelcol.component.id": "debug", "otelcol.component.kind": "exporter", "otelcol.signal": "metrics"}

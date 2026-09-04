@@ -33,6 +33,10 @@ spec:
       transaction.state.log.min.isr: 1
       default.replication.factor: 1
       min.insync.replicas: 1
+      log.retention.hours: 72
+      log.retention.bytes: 5368709120
+      log.cleanup.policy: delete
+      log.segment.bytes: 104857600
     listeners:
       - name: plain
         port: 9092

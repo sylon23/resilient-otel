@@ -1,0 +1,443 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "redaction-rig"
+            }
+          },
+          {
+            "key": "deployment.environment",
+            "value": {
+              "stringValue": "local"
+            }
+          },
+          {
+            "key": "app.secret_token",
+            "value": {
+              "stringValue": "CANARY-resource-level-secret"
+            }
+          }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "scope": {
+            "name": "redaction-rig"
+          },
+          "spans": [
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "1000000000000001",
+              "name": "GET /v1/balance",
+              "kind": 2,
+              "startTimeUnixNano": "1786000000000000000",
+              "endTimeUnixNano": "1786000001000000000",
+              "attributes": [
+                {
+                  "key": "http.request.header.authorization",
+                  "value": {
+                    "stringValue": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJDQU5BUlkifQ.CANARYjwtSignature123"
+                  }
+                },
+                {
+                  "key": "http.request.header.x-api-key",
+                  "value": {
+                    "stringValue": "sk_live_CANARYapikey0123456789abcdef"
+                  }
+                },
+                {
+                  "key": "http.request.header.cookie",
+                  "value": {
+                    "stringValue": "sid=CANARYcookieSid; theme=dark"
+                  }
+                },
+                {
+                  "key": "http.response.header.set-cookie",
+                  "value": {
+                    "stringValue": "session=CANARYsetCookieValue; HttpOnly"
+                  }
+                },
+                {
+                  "key": "http.request.header.x-paystack-signature",
+                  "value": {
+                    "stringValue": "CANARYpaystackSignature9f86d081"
+                  }
+                },
+                {
+                  "key": "http.request.header.x-amz-security-token",
+                  "value": {
+                    "stringValue": "CANARYamzSecurityToken"
+                  }
+                },
+                {
+                  "key": "http.request.header.content-type",
+                  "value": {
+                    "stringValue": "application/json"
+                  }
+                },
+                {
+                  "key": "http.request.header.user-agent",
+                  "value": {
+                    "stringValue": "Mozilla/5.0 (Macintosh)"
+                  }
+                },
+                {
+                  "key": "http.response.status_code",
+                  "value": {
+                    "intValue": "200"
+                  }
+                }
+              ]
+            },
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "1000000000000002",
+              "name": "db.connect",
+              "kind": 3,
+              "startTimeUnixNano": "1786000000000000000",
+              "endTimeUnixNano": "1786000001000000000",
+              "attributes": [
+                {
+                  "key": "db.user.password",
+                  "value": {
+                    "stringValue": "CANARYdbPassword"
+                  }
+                },
+                {
+                  "key": "app.client_secret",
+                  "value": {
+                    "stringValue": "CANARYclientSecret"
+                  }
+                },
+                {
+                  "key": "aws.access_key",
+                  "value": {
+                    "stringValue": "AKIACANARY1234567890"
+                  }
+                },
+                {
+                  "key": "vault.private_key",
+                  "value": {
+                    "stringValue": "-----BEGIN RSA PRIVATE KEY-----CANARYprivateKeyBody"
+                  }
+                },
+                {
+                  "key": "github.token",
+                  "value": {
+                    "stringValue": "ghp_CANARYgithubToken0123456789abcd"
+                  }
+                },
+                {
+                  "key": "slack.webhook",
+                  "value": {
+                    "stringValue": "xoxb-123456789012-CANARYslackToken"
+                  }
+                },
+                {
+                  "key": "messaging.kafka.message.key",
+                  "value": {
+                    "stringValue": "order-42"
+                  }
+                },
+                {
+                  "key": "aws.account.id",
+                  "value": {
+                    "stringValue": "482694446005"
+                  }
+                }
+              ]
+            },
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "1000000000000003",
+              "name": "POST /charge",
+              "kind": 2,
+              "startTimeUnixNano": "1786000000000000000",
+              "endTimeUnixNano": "1786000001000000000",
+              "attributes": [
+                {
+                  "key": "payment.card_number",
+                  "value": {
+                    "stringValue": "4111 1111 1111 1111"
+                  }
+                },
+                {
+                  "key": "payment.cvv",
+                  "value": {
+                    "stringValue": "123"
+                  }
+                },
+                {
+                  "key": "payment.exp_month",
+                  "value": {
+                    "stringValue": "09"
+                  }
+                },
+                {
+                  "key": "checkout.note",
+                  "value": {
+                    "stringValue": "paid with 4111111111111111, cvv 123, pin 4321, ref ORD-99"
+                  }
+                },
+                {
+                  "key": "payment.card.number",
+                  "value": {
+                    "stringValue": "CANARYdottedKeyValue"
+                  }
+                },
+                {
+                  "key": "card.unionpay",
+                  "value": {
+                    "stringValue": "6250000000000004"
+                  }
+                },
+                {
+                  "key": "card.diners",
+                  "value": {
+                    "stringValue": "36120000000004"
+                  }
+                },
+                {
+                  "key": "card.jcb",
+                  "value": {
+                    "stringValue": "3528123456789012"
+                  }
+                },
+                {
+                  "key": "card.maestro",
+                  "value": {
+                    "stringValue": "5018000000000009"
+                  }
+                },
+                {
+                  "key": "card.verve",
+                  "value": {
+                    "stringValue": "5060000000000000009"
+                  }
+                },
+                {
+                  "key": "card.amex",
+                  "value": {
+                    "stringValue": "3782 822463 10005"
+                  }
+                },
+                {
+                  "key": "card.mc2series",
+                  "value": {
+                    "stringValue": "2223000048400011"
+                  }
+                },
+                {
+                  "key": "card.discover",
+                  "value": {
+                    "stringValue": "6011111111111117"
+                  }
+                },
+                {
+                  "key": "order.reference",
+                  "value": {
+                    "stringValue": "ORD-99"
+                  }
+                },
+                {
+                  "key": "card.as_int",
+                  "value": {
+                    "intValue": "4111111111111111"
+                  }
+                },
+                {
+                  "key": "card.as_double",
+                  "value": {
+                    "doubleValue": 4111111111111111
+                  }
+                }
+              ]
+            },
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "1000000000000004",
+              "name": "GET /transaction/verify",
+              "kind": 2,
+              "startTimeUnixNano": "1786000000000000000",
+              "endTimeUnixNano": "1786000001000000000",
+              "attributes": [
+                {
+                  "key": "url.full",
+                  "value": {
+                    "stringValue": "https://api.paystack.co/transaction/verify?access_token=CANARYaccessTokenParam&reference=ORD-99&api_key=CANARYapiKeyParam&page=2&callback_token=CANARYcallbackToken&merchant_secret=CANARYmerchantSecret&x_api_key=CANARYxApiKey&status_code=200&currency_code=NGN"
+                  }
+                },
+                {
+                  "key": "http.url",
+                  "value": {
+                    "stringValue": "https://svcuser:CANARYp@ssw0rd@internal.billing.svc/health"
+                  }
+                },
+                {
+                  "key": "url.query",
+                  "value": {
+                    "stringValue": "token=CANARYtokenQueryParam&page=2&signature=CANARYsigQueryParam"
+                  }
+                },
+                {
+                  "key": "http.target",
+                  "value": {
+                    "stringValue": "/v1/charge?card=4111111111111111&cvv=123&amount=5000"
+                  }
+                },
+                {
+                  "key": "url.path",
+                  "value": {
+                    "stringValue": "/verify/TOK_CANARYpathToken123"
+                  }
+                },
+                {
+                  "key": "app.repo_url",
+                  "value": {
+                    "stringValue": "https://ghp_CANARYrepoToken@github.com/PaystackHQ/x"
+                  }
+                },
+                {
+                  "key": "app.callback_url",
+                  "value": {
+                    "stringValue": "https://merchant.example/cb?access_token=CANARYcallbackUrlToken&ref=KEEPME"
+                  }
+                }
+              ]
+            },
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "1000000000000005",
+              "name": "SELECT paystack.users",
+              "kind": 3,
+              "startTimeUnixNano": "1786000000000000000",
+              "endTimeUnixNano": "1786000001000000000",
+              "attributes": [
+                {
+                  "key": "db.system",
+                  "value": {
+                    "stringValue": "postgresql"
+                  }
+                },
+                {
+                  "key": "db.statement",
+                  "value": {
+                    "stringValue": "SELECT id, pan FROM users_2024 WHERE email = 'CANARYada@paystack.co' AND card = '4111111111111111' AND amount > 5000 LIMIT 10"
+                  }
+                },
+                {
+                  "key": "db.query.text",
+                  "value": {
+                    "stringValue": "INSERT INTO cards (pan, cvv) VALUES ('5399000000000008', '123')"
+                  }
+                },
+                {
+                  "key": "db.connection_string",
+                  "value": {
+                    "stringValue": "postgresql://appuser:CANARYdsnPassword@db.internal:5432/paystack?sslmode=require&password=CANARYdsnQueryPassword"
+                  }
+                }
+              ]
+            },
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "1000000000000006",
+              "name": "GET /card/4111111111111111/refund/6250000000000004?token=TOK_CANARYnameToken",
+              "kind": 2,
+              "startTimeUnixNano": "1786000000000000000",
+              "endTimeUnixNano": "1786000001000000000",
+              "attributes": [
+                {
+                  "key": "http.method",
+                  "value": {
+                    "stringValue": "GET"
+                  }
+                },
+                {
+                  "key": "card.number",
+                  "value": {
+                    "stringValue": "4111111111111112"
+                  }
+                }
+              ]
+            },
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "1000000000000007",
+              "name": "GET /v1/transaction/verify",
+              "kind": 2,
+              "startTimeUnixNano": "1786000000000000000",
+              "endTimeUnixNano": "1786000001000000000",
+              "attributes": [
+                {
+                  "key": "http.method",
+                  "value": {
+                    "stringValue": "GET"
+                  }
+                },
+                {
+                  "key": "http.response.status_code",
+                  "value": {
+                    "intValue": "200"
+                  }
+                },
+                {
+                  "key": "net.peer.name",
+                  "value": {
+                    "stringValue": "api.paystack.co"
+                  }
+                },
+                {
+                  "key": "messaging.kafka.message.key",
+                  "value": {
+                    "stringValue": "order-42"
+                  }
+                },
+                {
+                  "key": "k8s.pod.uid",
+                  "value": {
+                    "stringValue": "8f3a1c2e-4b5d-6e7f-8a9b-0c1d2e3f4a5b"
+                  }
+                }
+              ]
+            },
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "1000000000000008",
+              "name": "retry.attempt",
+              "kind": 1,
+              "startTimeUnixNano": "1786000000000000000",
+              "endTimeUnixNano": "1786000001000000000",
+              "attributes": [
+                {
+                  "key": "retry.count",
+                  "value": {
+                    "intValue": "2"
+                  }
+                }
+              ],
+              "events": [
+                {
+                  "timeUnixNano": "1786000000500000000",
+                  "name": "request.retried",
+                  "attributes": [
+                    {
+                      "key": "http.request.header.authorization",
+                      "value": {
+                        "stringValue": "Bearer sk_live_CANARYeventLeak0123456789"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

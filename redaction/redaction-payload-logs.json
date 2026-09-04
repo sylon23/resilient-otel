@@ -1,0 +1,95 @@
+{
+  "resourceLogs": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "redaction-rig"
+            }
+          }
+        ]
+      },
+      "scopeLogs": [
+        {
+          "scope": {
+            "name": "redaction-rig"
+          },
+          "logRecords": [
+            {
+              "timeUnixNano": "1786000000000000000",
+              "severityNumber": 9,
+              "severityText": "INFO",
+              "body": {
+                "stringValue": "charge ok card=4111111111111111 authorization=Bearer eyJhbGciOiJIUzI1NiJ9.eyJhIjoxfQ.CANARYlogJwtSig token=TOK_CANARYlogToken password=CANARYlogPassword"
+              },
+              "attributes": [
+                {
+                  "key": "http.request.header.cookie",
+                  "value": {
+                    "stringValue": "sid=CANARYlogCookie"
+                  }
+                }
+              ]
+            },
+            {
+              "timeUnixNano": "1786000000000000000",
+              "severityNumber": 9,
+              "severityText": "INFO",
+              "body": {
+                "stringValue": "order-42 completed for users_2024 in 35ms at ts=1786000000000000000"
+              },
+              "attributes": []
+            },
+            {
+              "timeUnixNano": "1786000000000000000",
+              "severityNumber": 9,
+              "severityText": "INFO",
+              "body": {
+                "stringValue": "settlement for unlisted brand 2200000000000004 complete"
+              },
+              "attributes": []
+            },
+            {
+              "timeUnixNano": "1786000000000000000",
+              "severityNumber": 9,
+              "severityText": "INFO",
+              "body": {
+                "stringValue": "ts=1786000000000000000 charged unlisted 2200000000000004 ok"
+              },
+              "attributes": []
+            },
+            {
+              "timeUnixNano": "1786000000000000000",
+              "severityNumber": 9,
+              "severityText": "INFO",
+              "body": {
+                "stringValue": "{\"service\": \"charge-api\", \"type\": \"request\", \"level\": \"info\", \"environment\": \"staging\", \"age\": 12, \"endpoint\": \"/v1/charge?access_token=CANARYurlToken&ref=ORD-99\", \"tag\": \"charge\", \"payload\": {\"verb\": \"POST\", \"client\": \"102.89.34.1\", \"headers\": {\"authorization\": \"Bearer CANARYjsonBearerToken\", \"x-api-key\": \"CANARYjsonApiKey\", \"cookie\": \"sid=CANARYjsonCookie\", \"content-type\": \"application/json\"}, \"query\": {\"access_token\": \"CANARYjsonQueryToken\"}, \"body\": {\"card\": {\"number\": \"4111111111111111\", \"cvv\": \"123\", \"expiry_month\": \"09\", \"pin\": 1234}, \"amount\": 5000, \"email\": \"ada@paystack.co\", \"status_code\": 200, \"code\": \"charge_ok\", \"shipping\": \"lagos\", \"session_id\": \"CANARYjsonSessionId\"}}}"
+              },
+              "attributes": []
+            },
+            {
+              "timeUnixNano": "1786000000000000000",
+              "severityNumber": 9,
+              "severityText": "INFO",
+              "body": {
+                "stringValue": "{\"service\": \"charge-api\", \"type\": \"response\", \"level\": \"info\", \"age\": 41, \"endpoint\": \"/v1/charge\", \"tag\": \"charge\", \"payload\": {\"verb\": \"POST\", \"client\": \"102.89.34.1\", \"status\": 200, \"body\": {\"reference\": \"ORD-99\", \"authorization_code\": \"AUTH_CANARYjsonAuthCode\", \"amount\": 5000}}}"
+              },
+              "attributes": []
+            },
+            {
+              "timeUnixNano": "1786000000000000000",
+              "severityNumber": 17,
+              "severityText": "ERROR",
+              "body": {
+                "stringValue": "{\"application\":\"paystack-api\",\"ddsource\":\"pstk-backend-production-eb\",\"log-tag\":\"paystack-api\",\"environment\":\"prod\",\"level\":\"error\",\"payload\":{\"body\":{\"message\":\"Invalid key\",\"description\":\"\"},\"verb\":\"POST\",\"client\":\"34.252.160.94\",\"headers\":{\"cf-ray\":\"*\",\"content-length\":\"[123-144]\",\"x-geo-region\":\"Leinster\",\"cf-connecting-ip\":\"34.252.160.94\",\"x-geo-city\":\"Dublin\",\"cdn-loop\":\"cloudflare; loops=1; subreqs=1\",\"x-pstk-authorizer-headers\":\"{}\",\"user-agent\":\"axios/1.12.2\",\"x-amzn-apigateway-api-id\":\"7m0e2gppol\",\"authorization\":\"Bearer xxxxx\",\"content-type\":\"application/json\",\"cf-ipcountry\":\"IE\",\"x-amzn-trace-id\":\"Self=*;Root=*\",\"host\":\"api\",\"x-forwarded-proto\":\"https\",\"cf-ew-via\":\"15\",\"x-forwarded-port\":\"443\",\"age\":0,\"tag\":\"*\",\"connection\":\"close\",\"cf-visitor\":\"{\\\"scheme\\\":\\\"https\\\"}\",\"accept-encoding\":\"gzip\",\"accept\":\"application/json, text/plain, */*\",\"x-forwarded-for\":\"34.252.160.94, 162.158.XXX.XXX, 172.31.XXX.XXX\"},\"classification\":\"auth\"},\"logstash-source\":\"new-prod-pods-eb\",\"instanceId\":\"*\",\"age\":[57-62],\"endpoint\":\"/transaction/charge_authorization\",\"dd\":{\"trace_id\":\"[1721208786896622340-9015850156125847600]\",\"version\":\"master-1e0d7560\",\"span_id\":\"[1721208786896622340-9015850156125847600]\",\"service\":\"paystack-api\",\"env\":\"prod\"},\"service\":\"paystack-api\",\"type\":\"error\",\"logSource\":\"filebeat-elastickeanstalk\",\"serverName\":\"*\"}"
+              },
+              "attributes": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

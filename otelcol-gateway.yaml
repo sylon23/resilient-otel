@@ -1,3 +1,30 @@
+# -----------------------------------------------------------------------------
+# PRODUCTION: Uncomment this PVC and swap the emptyDir volume below for it.
+#
+# Sizing: 20Gi to cover three persistent sending queues (otlphttp, loki,
+# prometheusremotewrite — 5000 msgs each) plus the Prometheus WAL. The WAL
+# alone can grow to several GiB during prolonged backend outages, so leave
+# headroom. Adjust based on your retention window and message size.
+#
+# Use a storage class with fast sequential I/O — WAL writes are append-heavy.
+# gp3 on EKS (set throughput to 250 MiB/s), premium-rwo on GKE,
+# managed-premium on AKS.
+# -----------------------------------------------------------------------------
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: otelcol-gateway-storage
+  namespace: otel-observability
+  labels:
+    app: otelcol-gateway
+    component: storage
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+---
 apiVersion: opentelemetry.io/v1beta1
 kind: OpenTelemetryCollector
 metadata:
@@ -7,10 +34,19 @@ spec:
   image: otel/opentelemetry-collector-contrib:0.141.0
   mode: deployment
 
+  ports:
+    - name: monitoring
+      port: 8888
+      protocol: TCP
+      targetPort: 8888
+
   # Pod-level volumes - PVC can be used here for persistence
+  # PRODUCTION: Replace emptyDir with the PVC below so the WAL and sending
+  # queues survive pod restarts. Apply the PVC manifest at the top of this file first.
   volumes:
     - name: otelcol-storage
-      emptyDir: {}
+      persistentVolumeClaim:
+        claimName: otelcol-gateway-storage
 
   # Mount volumes into the collector container
   volumeMounts:
@@ -24,14 +60,22 @@ spec:
           - kafka-for-otelcol-kafka-brokers.kafka.svc.cluster.local:9092
         traces:
           topic: otlp-spans
+        metrics:
+          topic: otlp-metrics
+        logs:
+          topic: otlp-logs
         group_id: otelcol-gateway
-        initial_offset: earliest
+        initial_offset: latest
 
     processors:
       memory_limiter:
         check_interval: 1s
         limit_percentage: 75
         spike_limit_percentage: 15
+
+      batch:
+        timeout: 5s
+        send_batch_size: 10000
 
       transform:
         error_mode: ignore
@@ -40,9 +84,21 @@ spec:
             statements:
               - set(attributes["consumed_at"], UnixMilli(Now()))
 
+    connectors:
+      spanmetrics:
+        histogram:
+          explicit:
+            buckets: [10ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s]
+        exemplars:
+          enabled: true
+
     extensions:
       file_storage:
         directory: /var/lib/otelcol/storage
+        create_directory: true
+        compaction:
+          on_rebound: true
+          directory: /var/lib/otelcol/storage/compaction
 
     exporters:
       otlphttp:
@@ -57,84 +113,70 @@ spec:
           max_interval: 30s
           max_elapsed_time: 10m
 
+      prometheusremotewrite:
+        endpoint: http://lgtm.otel-observability.svc.cluster.local:9090/api/v1/write
+        remote_write_queue:
+          enabled: true
+          queue_size: 5000
+          num_consumers: 5
+        # wal:
+        #   enabled: true
+        #   directory: /var/lib/otelcol/storage/prom_wal
+        #   truncate_frequency: 10m
+        #   buffer_size: 50
+        retry_on_failure:
+          enabled: true
+          initial_interval: 5s
+          max_interval: 30s
+          max_elapsed_time: 10m
+
+      otlphttp/logs:
+        endpoint: http://lgtm.otel-observability.svc.cluster.local:3100/otlp
+        sending_queue:
+          enabled: true
+          storage: file_storage
+          queue_size: 5000
+        retry_on_failure:
+          enabled: true
+          initial_interval: 5s
+          max_interval: 30s
+          max_elapsed_time: 10m
+
       debug:
         verbosity: detailed
+        sampling_initial: 5
+        sampling_thereafter: 20
 
     service:
+      telemetry:
+        metrics:
+          level: detailed
+          readers:
+            - pull:
+                exporter:
+                  prometheus:
+                    host: '0.0.0.0'
+                    port: 8888
+                    with_resource_constant_labels:
+                      included:
+                        - service_name
+                        - collector_role
+        resource:
+          service.name: otelcol-gateway
+          collector_role: gateway
+
       extensions: [file_storage]
+
       pipelines:
         traces:
           receivers: [kafka]
-          processors: [memory_limiter, transform]
-          exporters: [otlphttp, debug]
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# apiVersion: opentelemetry.io/v1beta1
-# kind: OpenTelemetryCollector
-# metadata:
-#   name: otelcol-gateway
-#   namespace: otel-observability
-# spec:
-#   image: otel/opentelemetry-collector-contrib:0.141.0
-#   mode: deployment
-#   config:
-#     receivers:
-#       kafka:
-#         brokers: kafka-for-otelcol-kafka-brokers.kafka.svc.cluster.local:9092
-#         traces:
-#           topic: otlp-spans
-#         group_id: otelcol-gateway
-#         initial_offset: earliest
-
-#     processors:
-#       memory_limiter:
-#         check_interval: 1s
-#         limit_percentage: 75
-#         spike_limit_percentage: 15
-#       transform:
-#         error_mode: ignore
-#         trace_statements:
-#           - context: span
-#             statements:
-#               - set(attributes["consumed_at"], UnixMilli(Now()))
-
-#     extensions:
-#         file_storage: # Define the extension instance
-#         directory: /var/lib/otelcol/storage # Choose a persistent directory
-
-#     exporters:
-#       otlphttp:
-#         endpoint: http://lgtm.otel-observability.svc.cluster.local:4318/
-#         sending_queue:
-#           storage: file_storage
-#           queue_size: 5_000 # Increase queue size (default 1000)
-#         retry_on_failure:
-#             initial_interval: 5s
-#         max_interval: 30s
-#         max_elapsed_time: 10m # Increase max retry time (default 300s)
-
-#       debug:
-#         verbosity: detailed
-#     service:
-#       extensions: [file_storage]
-#       pipelines:
-#         traces:
-#           receivers: [kafka]
-#           processors: [memory_limiter, transform]
-#           exporters: [otlphttp, debug]
+          processors: [memory_limiter, transform, batch]
+          exporters: [otlphttp, spanmetrics]
+        metrics:
+          receivers: [kafka, spanmetrics]
+          processors: [memory_limiter, batch]
+          exporters: [prometheusremotewrite]
+        logs:
+          receivers: [kafka]
+          processors: [memory_limiter]
+          exporters: [otlphttp/logs]

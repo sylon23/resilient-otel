@@ -1,0 +1,264 @@
+# Redaction pipeline, lean comments. Functionally identical to
+# otelcol-redaction-test.yaml, which keeps the full rationale and the record of
+# what was measured. Same CR name, so applying this replaces that one in place.
+apiVersion: opentelemetry.io/v1beta1
+kind: OpenTelemetryCollector
+metadata:
+  name: otelcol-redaction
+  namespace: otel-observability
+spec:
+  # Matches the version pinned in helmfiles-infra, not the 0.141.0 the lab
+  # agent runs. Redaction behaviour differs across releases.
+  image: otel/opentelemetry-collector-contrib:0.153.0
+  mode: deployment
+  replicas: 1
+
+  # Only so the prometheus exporter is reachable for verification.
+  ports:
+    - name: promexport
+      port: 8889
+      protocol: TCP
+      targetPort: 8889
+
+  config:
+    receivers:
+      otlp:
+        protocols:
+          http:
+            endpoint: 0.0.0.0:4318
+          grpc:
+            endpoint: 0.0.0.0:4317
+
+    processors:
+      # Layer 1, transforms. Every regex is backslash-free ([0-9] not \d) to
+      # avoid YAML-vs-OTTL escaping ambiguity. $$ is the collector's escape for
+      # a literal $; a bare ${1} is read as an env var and fails at load.
+      transform/sanitize_urls:
+        # propagate is for the rig; production uses ignore. Statements are
+        # nil-guarded so propagate does not fire on absent attributes.
+        error_mode: propagate
+        trace_statements:
+          - context: span
+            statements:
+              # Userinfo, masked in place so the URL still shows a credential
+              # was there. Rule 1 keeps the username; rule 2 handles the
+              # no-password form where the username IS the credential.
+              - replace_all_patterns(span.attributes, "value", "//([^/:@]*):[^/]*@", "//$${1}:REDACTED@")
+              - replace_all_patterns(span.attributes, "value", "//([^/:@]+)@", "//REDACTED@")
+
+              # Queryable marker. Matches the sentinel the rules above inserted,
+              # which keeps it key-agnostic. Feeds dlp_url_credentials.
+              - set(span.attributes["dlp.url_credentials"], true) where IsMatch(String(span.attributes), "//[^/]*REDACTED@")
+
+              # Sensitive query param values; param names kept. Substring match
+              # for long words, exact for short ambiguous ones (code/pan/sig/
+              # sid/auth/pin) which would otherwise eat status_code, expand etc.
+              - replace_all_patterns(span.attributes, "value", "(?i)((^|[?&])([a-z0-9_.-]*(token|secret|pass|pwd|key|credential|signature|authorization|cvv|cvc|csc|card|session|otp)[a-z0-9_.-]*|code|pan|sig|sid|auth|pin)=)[^&#]*", "$${1}REDACTED")
+
+              # span.name is not an attribute, so layer 2 cannot see it. These
+              # are the only coverage for names - not duplication.
+              - replace_pattern(span.name, "TOK_[0-9a-zA-Z=_-]+", "TOK_REDACTED")
+              - replace_pattern(span.name, "AUTH_[0-9a-zA-Z=_-]+", "AUTH_REDACTED")
+              - replace_pattern(span.name, "sk_(live|test)_[0-9a-zA-Z]{8,}", "sk_REDACTED")
+              - replace_pattern(span.name, "(?i)((^|[?&])([a-z0-9_.-]*(token|secret|pass|pwd|key|credential|signature|authorization|cvv|cvc|csc|card|session|otp)[a-z0-9_.-]*|code|pan|sig|sid|auth|pin)=)[^&#]*", "$${1}REDACTED")
+              - replace_pattern(span.name, "(4[0-9]{3}|5[1-5][0-9]{2}|22[2-9][0-9]|2[3-6][0-9]{2}|27[01][0-9]|2720|6011|65[0-9]{2}|64[4-9][0-9]|62[0-9]{2}|81[0-9]{2}|35(2[89]|[3-8][0-9])|506[01]|507[89]|5018|5020|5038|5893|6304|6759|676[1-3])([0-9]{12}([0-9]{3})?|[ -][0-9]{4}[ -][0-9]{4}[ -][0-9]{4})|3[47][0-9]{2}([0-9]{11}|[ -][0-9]{6}[ -][0-9]{5})|3(0[0-5]|[689][0-9])[0-9]([0-9]{10}|[ -][0-9]{6}[ -][0-9]{4})", "****")
+
+      transform/sanitize_db_queries:
+        # Key-scoped on purpose: rewriting quoted strings and numbers outside a
+        # SQL context would shred legitimate data.
+        error_mode: propagate
+        trace_statements:
+          - context: span
+            statements:
+              - replace_pattern(span.attributes["db.connection_string"], "(?i)(password=)[^;& ]*", "$${1}REDACTED") where span.attributes["db.connection_string"] != nil
+
+              # String literals -> ?. Double-quoted strings are left alone: in
+              # ANSI SQL those are identifiers, not data.
+              - replace_pattern(span.attributes["db.statement"], "'([^']|'')*'", "?") where span.attributes["db.statement"] != nil
+              - replace_pattern(span.attributes["db.query.text"], "'([^']|'')*'", "?") where span.attributes["db.query.text"] != nil
+
+              # Numeric literals -> ?. The captured leading delimiter is what
+              # keeps identifiers like users_2024 intact, and replaces \b.
+              - replace_pattern(span.attributes["db.statement"], "([ (,=<>+*/-])[0-9]+([.][0-9]+)?", "$${1}?") where span.attributes["db.statement"] != nil
+              - replace_pattern(span.attributes["db.query.text"], "([ (,=<>+*/-])[0-9]+([.][0-9]+)?", "$${1}?") where span.attributes["db.query.text"] != nil
+
+      transform/detect_pan:
+        # Luhn on declared card fields only, where the whole value is the
+        # candidate. Emits a signal; masking is layer 2's job. Extend the key
+        # list from real traffic - OTTL cannot iterate an attribute map.
+        error_mode: propagate
+        trace_statements:
+          - context: span
+            statements:
+              - set(span.attributes["_pan_candidate"], span.attributes["payment.card_number"]) where span.attributes["payment.card_number"] != nil
+              - set(span.attributes["_pan_candidate"], span.attributes["card.number"]) where span.attributes["card.number"] != nil
+              - replace_pattern(span.attributes["_pan_candidate"], "[ -]", "") where span.attributes["_pan_candidate"] != nil
+              # IsValidLuhn errors on non-digits, hence the IsMatch shape gate.
+              - set(span.attributes["dlp.luhn_valid"], IsValidLuhn(span.attributes["_pan_candidate"])) where span.attributes["_pan_candidate"] != nil and IsMatch(span.attributes["_pan_candidate"], "^[0-9]{12,19}$")
+              - delete_key(span.attributes, "_pan_candidate")
+
+      transform/sanitize_logs:
+        # One statement: blocked_values already reaches string log bodies, so
+        # card and credential patterns here would be duplicate scanning. This
+        # key=value scrub is the only rule blocked_values has no equivalent for.
+        error_mode: propagate
+        log_statements:
+          - context: log
+            conditions:
+              - IsString(log.body)
+            statements:
+              - replace_pattern(log.body, "(?i)((^|[ &?;,])([a-z0-9_.-]*(token|secret|pass|pwd|key|credential|signature|authorization|cvv|cvc|csc|card|session|otp)[a-z0-9_.-]*|code|pan|sig|sid|auth|pin)[=:][ ]?)[^ &;,]*", "$${1}REDACTED")
+              # The framework logs headers and bodies as structured JSON, where
+              # keys are QUOTED - which defeats the free-text rule above. Measured
+              # against a real request log: x-api-key, cookie, cvv, pin and
+              # session_id all leaked. Value-shaped rules (PAN, JWT, Bearer) were
+              # unaffected, since they match the value not the key.
+              #
+              # Two statements, and both details matter. The value runs to the
+              # closing quote, not to a space, or "authorization": "Bearer eyJ..."
+              # only loses the word Bearer. And requiring a quote or digit after
+              # the colon stops object-valued keys matching - "card": { would
+              # otherwise eat the brace and produce invalid JSON.
+              #
+              # `code` is deliberately absent from the exact list: as a JSON key
+              # it is usually an error or status code, not an OAuth code.
+              #
+              # The only place a backslash is used in this config. Verified to
+              # survive YAML and OTTL: \" reaches RE2 as a literal quote.
+              - replace_pattern(log.body, "(?i)([\"{,][ ]*\"([a-z0-9_.-]*(token|secret|pass|pwd|key|credential|signature|authorization|cvv|cvc|csc|card|session|otp|cookie|expiry|exp_month|exp_year)[a-z0-9_.-]*|pan|sig|sid|auth|pin)\"[ ]*:[ ]*\")[^\"]*", "$${1}REDACTED")
+              - replace_pattern(log.body, "(?i)([\"{,][ ]*\"([a-z0-9_.-]*(token|secret|pass|pwd|key|credential|signature|authorization|cvv|cvc|csc|card|session|otp|cookie|expiry|exp_month|exp_year)[a-z0-9_.-]*|pan|sig|sid|auth|pin)\"[ ]*:[ ]*)[0-9]+", "$${1}\"REDACTED\"")
+              # Luhn net for brands the BIN list does not know. Three candidates,
+              # not one: with a single candidate a leading timestamp failed the
+              # check and the card behind it shipped. Masks every long run once
+              # any candidate validates - collateral is confined to lines that
+              # really do carry a card, which is a cheap trade.
+              - merge_maps(log.attributes, ExtractPatterns(log.body, "(?P<luhn_c1>[0-9]{13,19})(?:[^0-9]+(?P<luhn_c2>[0-9]{13,19}))?(?:[^0-9]+(?P<luhn_c3>[0-9]{13,19}))?"), "upsert") where IsMatch(log.body, "[0-9]{13,19}")
+              - replace_pattern(log.body, "[0-9]{13,19}", "****") where (log.attributes["luhn_c1"] != nil and IsValidLuhn(log.attributes["luhn_c1"])) or (log.attributes["luhn_c2"] != nil and IsValidLuhn(log.attributes["luhn_c2"])) or (log.attributes["luhn_c3"] != nil and IsValidLuhn(log.attributes["luhn_c3"]))
+              # Same condition as the mask, so the signal costs nothing extra.
+              # A distinct key from dlp.luhn_valid: that one means "declared card
+              # field, checksum-verified", this means "found in free text".
+              - set(log.attributes["dlp.pan_in_body"], true) where (log.attributes["luhn_c1"] != nil and IsValidLuhn(log.attributes["luhn_c1"])) or (log.attributes["luhn_c2"] != nil and IsValidLuhn(log.attributes["luhn_c2"])) or (log.attributes["luhn_c3"] != nil and IsValidLuhn(log.attributes["luhn_c3"]))
+              # Guarded: unguarded this regex-matched every attribute key on
+              # every record, including the ones with nothing to delete.
+              - delete_matching_keys(log.attributes, "^luhn_c") where log.attributes["luhn_c1"] != nil
+
+      # Layer 2, the catch-all. Covers span, resource, span-event and metric
+      # datapoint attributes, plus string log bodies. Runs last so it rescans
+      # whatever the transforms produced.
+      redaction:
+        # allow_all_keys puts it in blocklist mode; the default is an allowlist
+        # that strips everything not named. hash_function deliberately unset:
+        # a PAN has too little entropy for a hash to count as redaction.
+        allow_all_keys: true
+        # Without this, only string values are inspected and an int or double
+        # PAN passes through untouched.
+        redact_all_types: true
+        # Emits redaction.masked.keys and .count - key names, never values.
+        # Consider info (counts only) in production.
+        summary: debug
+        # dlp.* is not optional: without it the blocklist masks its own signals,
+        # since "credentials" and "pan" are themselves blocked words. Add
+        # further entries from staging data, not from guesswork.
+        ignored_key_patterns:
+          - '^dlp[.]'
+
+        # Key-name hits mask the whole value and KEEP the key. Nothing is
+        # deleted here. Matching is substring, so the (^|[._-])...([._-]|$)
+        # anchors are what make `sig` match x-sig but not `design`.
+        blocked_key_patterns:
+          - '(?i)(^|[._-])(authorization|authentication|proxy[._-]?authorization|www[._-]?authenticate|bearer|credential|credentials)([._-]|$)'
+          - '(?i)(^|[._-])(token|access[._-]?token|refresh[._-]?token|id[._-]?token|auth[._-]?token|csrf[._-]?token|xsrf[._-]?token|session[._-]?token)([._-]|$)'
+          - '(?i)(^|[._-])(api[._-]?key|apikey|secret|secrets|client[._-]?secret|private[._-]?key|access[._-]?key|signature|sig|hmac|salt)([._-]|$)'
+          - '(?i)(^|[._-])(password|passwd|pwd|passphrase)([._-]|$)'
+          - '(?i)(^|[._-])(cookie|cookies|set[._-]?cookie|session|session[._-]?id|sessionid|sid|jsessionid|phpsessid)([._-]|$)'
+          - '(?i)(^|[._-])(cvv|cvv2|cvc|cvc2|cv2|cvn|csc|security[._-]?code|card[._-]?verification)([._-]|$)'
+          - '(?i)(^|[._-])(pan|card[._-]?number|cardno|card[._-]?no|track[12]|expiry|exp[._-]?month|exp[._-]?year|expiration)([._-]|$)'
+          - '(?i)(^|[._-])(bvn|nin|ssn|otp|pin|iban|swift|routing[._-]?number)([._-]|$)'
+          # Bare `code` must never be added: anchored, it matches
+          # http.response.status_code. `code=` is handled as a query param.
+
+        # Value hits mask only the matched substring. Catches secrets under
+        # innocent-looking keys (checkout.note, slack.webhook, url.path).
+        blocked_values:
+          # Ten card brands in one alternation by real BIN range - RE2 folds it
+          # into a single DFA. Shared verbatim with the span.name rule above;
+          # hoist to a gotmpl variable on port so the copies cannot drift.
+          - '(4[0-9]{3}|5[1-5][0-9]{2}|22[2-9][0-9]|2[3-6][0-9]{2}|27[01][0-9]|2720|6011|65[0-9]{2}|64[4-9][0-9]|62[0-9]{2}|81[0-9]{2}|35(2[89]|[3-8][0-9])|506[01]|507[89]|5018|5020|5038|5893|6304|6759|676[1-3])([0-9]{12}([0-9]{3})?|[ -][0-9]{4}[ -][0-9]{4}[ -][0-9]{4})|3[47][0-9]{2}([0-9]{11}|[ -][0-9]{6}[ -][0-9]{5})|3(0[0-5]|[689][0-9])[0-9]([0-9]{10}|[ -][0-9]{6}[ -][0-9]{4})'
+
+          # Label plus digits. The only reach a CVV or PIN has in free text,
+          # since 3-6 digits alone are indistinguishable from any other number.
+          - '(?i)(cvv|cvv2|cvc|cvc2|cv2|cvn|csc|security[ _-]?code)[ :=]{1,3}[0-9]{3,4}'
+          - '(?i)(pin)[ :=]{1,3}[0-9]{4,6}'
+          - '(?i)(card|pan|card[ _-]?number)[ :=]{1,3}[0-9][0-9 -]{11,22}'
+
+          # Credentials in transit
+          - '(?i)bearer[ ]+[A-Za-z0-9._~+/=-]{8,}'
+          - '(?i)basic[ ]+[A-Za-z0-9+/=]{8,}'
+          - 'eyJ[A-Za-z0-9_-]{8,}[.][A-Za-z0-9_-]{8,}[.][A-Za-z0-9_-]*'
+
+          # Paystack-issued. AUTH_ is included because an authorization code can
+          # be charged, which makes it a payment credential rather than an id.
+          - 'sk_(live|test)_[0-9a-zA-Z]{8,}'
+          - 'TOK_[0-9a-zA-Z=_-]+'
+          - 'AUTH_[0-9a-zA-Z=_-]+'
+
+          # Third-party credentials, which turn up in env and config dumps
+          - '(AKIA|ASIA)[0-9A-Z]{16}'
+          - '(ghp|gho|ghu|ghs|ghr)_[0-9A-Za-z]{20,}'
+          - 'xox[baprs]-[0-9A-Za-z-]{10,}'
+          - '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+
+    # dlp.* are attributes, which Prometheus cannot see. These counters make
+    # them alertable and are exact regardless of downstream sampling.
+    connectors:
+      count:
+        spans:
+          dlp_url_credentials:
+            description: Spans that carried credentials in a URL
+            conditions:
+              - attributes["dlp.url_credentials"] == true
+          dlp_pan_detected:
+            description: Spans where a Luhn-verified PAN was present
+            conditions:
+              - attributes["dlp.luhn_valid"] == true
+        logs:
+          dlp_pan_in_log_body:
+            description: Log records with a Luhn-verified PAN in the body
+            conditions:
+              - attributes["dlp.pan_in_body"] == true
+
+    exporters:
+      # No sampling: the lab agent's debug exporter samples, which would drop
+      # test records and read as a pass.
+      debug:
+        verbosity: detailed
+
+      # resource_to_telemetry_conversion deliberately off. service.name already
+      # arrives as the job label, and enabling it copies every resource
+      # attribute into labels - measured, including a comma-joined key list.
+      prometheus:
+        endpoint: 0.0.0.0:8889
+
+    service:
+      telemetry:
+        logs:
+          level: info
+      pipelines:
+        # No batch or memory_limiter in the rig, so output is immediate. count
+        # sits after redaction and must stay there: resource attributes flow
+        # onto the emitted metrics.
+        traces:
+          receivers: [otlp]
+          processors: [transform/detect_pan, transform/sanitize_urls, transform/sanitize_db_queries, redaction]
+          exporters: [debug, count]
+        metrics:
+          receivers: [otlp]
+          processors: [redaction]
+          exporters: [debug]
+        metrics/dlp:
+          receivers: [count]
+          exporters: [debug, prometheus]
+        logs:
+          receivers: [otlp]
+          processors: [transform/sanitize_logs, redaction]
+          exporters: [debug, count]
