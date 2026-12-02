@@ -113,21 +113,17 @@ spec:
 
       batch:
         timeout: 5s
-        send_batch_size: 10000
+        # The kafka exporter marshals a batch into ONE record, so the batch has
+        # to stay under Kafka's 1,048,588 max.message.bytes. At ~900 bytes/span
+        # 500 spans is ~450KB. send_batch_max_size must be >= send_batch_size,
+        # so both are set: flush at 500, never exceed 500.
+        send_batch_size: 500
+        send_batch_max_size: 500
 
       batch/logs:
         timeout: 5s
         send_batch_size: 1000
         send_batch_max_size: 1500
-
-      filter/health:
-        error_mode: ignore
-        traces:
-          span:
-            - attributes["http.target"] == "/health"
-            - attributes["url.path"] == "/health"
-            - attributes["http.target"] == "/config"
-            - attributes["url.path"] == "/config"
 
       transform:
         error_mode: ignore
@@ -145,6 +141,10 @@ spec:
         protocol_version: 3.0.0
         brokers:
           - kafka-for-otelcol-kafka-brokers.kafka.svc.cluster.local:9092
+        # Trace ID becomes the partition key, so every span of a trace lands on
+        # one partition and reaches one gateway replica. Inert while otlp-spans
+        # has a single partition.
+        partition_traces_by_id: true
         traces:
           topic: otlp-spans
         metrics:
@@ -189,7 +189,7 @@ spec:
       pipelines:
         traces:
           receivers: [otlp]
-          processors: [memory_limiter, filter/health, transform, batch]
+          processors: [memory_limiter, transform, batch]
           exporters: [kafka]
         metrics:
           receivers: [otlp]

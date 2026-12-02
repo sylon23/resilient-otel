@@ -31,8 +31,15 @@ metadata:
   name: otelcol-gateway
   namespace: otel-observability
 spec:
-  image: otel/opentelemetry-collector-contrib:0.141.0
+  image: otel/opentelemetry-collector-contrib:0.153.0
   mode: deployment
+
+  env:
+    - name: DD_API_KEY
+      valueFrom:
+        secretKeyRef:
+          name: datadog-secret
+          key: api-key
 
   ports:
     - name: monitoring
@@ -59,11 +66,11 @@ spec:
         brokers:
           - kafka-for-otelcol-kafka-brokers.kafka.svc.cluster.local:9092
         traces:
-          topic: otlp-spans
+          topics: [otlp-spans]
         metrics:
-          topic: otlp-metrics
+          topics: [otlp-metrics]
         logs:
-          topic: otlp-logs
+          topics: [otlp-logs]
         group_id: otelcol-gateway
         initial_offset: latest
 
@@ -84,6 +91,84 @@ spec:
             statements:
               - set(attributes["consumed_at"], UnixMilli(Now()))
 
+      # Names the collector that sent this to the backends, so telemetry
+      # arriving via a different collector is distinguishable. Constant value:
+      # not a Datadog stats dimension nor a spanmetrics dimension, so it adds
+      # no aggregation cardinality.
+      resource/collector_tag:
+        attributes:
+          - key: collector.name
+            value: otelcol-gateway
+            action: upsert
+
+      # Whole traces touching product-service: all errors, plus 30% of the rest.
+      # Buffers spans for decision_wait before judging, so it runs before batch.
+      tail_sampling/datadog:
+        decision_wait: 10s
+        num_traces: 50000
+        expected_new_traces_per_sec: 100
+        # Verdicts kept by trace ID so spans arriving after the decision inherit
+        # it instead of being judged again as a new single-span trace.
+        decision_cache:
+          sampled_cache_size: 100000
+          non_sampled_cache_size: 100000
+        # Top-level policies OR together; every sub-policy of `and` must pass.
+        policies:
+          - name: product-service-errors
+            type: and
+            and:
+              and_sub_policy:
+                # Reads resource attributes too, so any product-service span
+                # makes the whole trace eligible.
+                - name: is-product-service
+                  type: string_attribute
+                  string_attribute:
+                    key: service.name
+                    values: [product-service]
+                - name: has-error
+                  type: status_code
+                  status_code:
+                    status_codes: [ERROR]
+          # Swap for the policy above to require both conditions on the same
+          # span, so the error must originate in product-service rather than
+          # anywhere in a trace that touches it.
+          # - name: product-service-errors
+          #   type: ottl_condition
+          #   ottl_condition:
+          #     error_mode: ignore
+          #     span:
+          #       - 'resource.attributes["service.name"] == "product-service" and status.code == STATUS_CODE_ERROR'
+          - name: product-service-30pct
+            type: and
+            and:
+              and_sub_policy:
+                - name: is-product-service
+                  type: string_attribute
+                  string_attribute:
+                    key: service.name
+                    values: [product-service]
+                # Hashes the trace ID, so the verdict is identical for every span.
+                - name: thirty-percent
+                  type: probabilistic
+                  probabilistic:
+                    sampling_percentage: 30
+
+      # Drops runtime metrics; the datadog pipeline takes them. Keyed on scope
+      # name, so any service that enables the instrumentation is routed, and
+      # metrics the package adds later need no change here.
+      filter/no_runtime:
+        error_mode: ignore
+        metrics:
+          metric:
+            - 'instrumentation_scope.name == "@opentelemetry/instrumentation-runtime-node"'
+
+      # Entries are drop conditions, so negating the above keeps only those.
+      filter/runtime_only:
+        error_mode: ignore
+        metrics:
+          metric:
+            - 'not (instrumentation_scope.name == "@opentelemetry/instrumentation-runtime-node")'
+
     connectors:
       spanmetrics:
         histogram:
@@ -91,6 +176,12 @@ spec:
             buckets: [10ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s]
         exemplars:
           enabled: true
+
+      # Produces Datadog APM stats (trace.* aggregates) from traces. Fed by the
+      # unsampled traces pipeline so the stats cover 100% of requests even
+      # though only the sampled slice of spans reaches Datadog.
+      # Needs the explicit {} — the operator strips null-valued config keys.
+      datadog/connector: {}
 
     extensions:
       file_storage:
@@ -142,6 +233,23 @@ spec:
           max_interval: 30s
           max_elapsed_time: 10m
 
+      datadog:
+        api:
+          key: ${env:DD_API_KEY}
+          site: datadoghq.com
+        # No Datadog host agent in this cluster, so skip host metadata reporting.
+        host_metadata:
+          enabled: false
+        sending_queue:
+          enabled: true
+          storage: file_storage
+          queue_size: 5000
+        retry_on_failure:
+          enabled: true
+          initial_interval: 5s
+          max_interval: 30s
+          max_elapsed_time: 10m
+
       debug:
         verbosity: detailed
         sampling_initial: 5
@@ -170,13 +278,31 @@ spec:
       pipelines:
         traces:
           receivers: [kafka]
-          processors: [memory_limiter, transform, batch]
-          exporters: [otlphttp, spanmetrics]
+          processors: [memory_limiter, resource/collector_tag, transform, batch]
+          exporters: [otlphttp, spanmetrics, datadog/connector]
+        # Shares the kafka receiver with the pipeline above: one receiver
+        # instance, fanned out to both. No second consumer group.
+        traces/datadog:
+          receivers: [kafka]
+          processors: [memory_limiter, resource/collector_tag, tail_sampling/datadog, batch]
+          exporters: [datadog]
         metrics:
           receivers: [kafka, spanmetrics]
-          processors: [memory_limiter, batch]
+          processors: [memory_limiter, resource/collector_tag, filter/no_runtime, batch]
           exporters: [prometheusremotewrite]
+        # Runtime metrics only. spanmetrics is deliberately absent: it is
+        # trace-derived RED data, not runtime, and Prometheus already has it.
+        metrics/datadog:
+          receivers: [kafka]
+          processors: [memory_limiter, resource/collector_tag, filter/runtime_only, batch]
+          exporters: [datadog]
+        # APM stats from the connector. Kept out of the pipeline above because
+        # filter/runtime_only would drop them for not being runtime metrics.
+        metrics/datadog_apm:
+          receivers: [datadog/connector]
+          processors: [batch]
+          exporters: [datadog]
         logs:
           receivers: [kafka]
-          processors: [memory_limiter]
+          processors: [memory_limiter, resource/collector_tag]
           exporters: [otlphttp/logs]
