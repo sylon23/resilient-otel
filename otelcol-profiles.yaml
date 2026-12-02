@@ -1,0 +1,118 @@
+# -----------------------------------------------------------------------------
+# Profiles collector: sits between the eBPF profiler DaemonSet and Pyroscope.
+# Drops profiles from host processes and system namespaces, and buffers on disk
+# so Pyroscope restarts don't lose data. Profiles only; traces, metrics and logs
+# never pass through here.
+# -----------------------------------------------------------------------------
+apiVersion: opentelemetry.io/v1beta1
+kind: OpenTelemetryCollector
+metadata:
+  name: otelcol-profiles
+  namespace: otel-observability
+spec:
+  image: otel/opentelemetry-collector-contrib:0.164.0
+  # StatefulSet so each replica gets its own queue volume from the template below.
+  mode: statefulset
+  replicas: 2
+
+  # Profiles are still a development signal; the pipeline fails to start without this gate.
+  args:
+    feature-gates: +service.profilesSupport
+
+  ports:
+    - name: monitoring
+      port: 8888
+      protocol: TCP
+      targetPort: 8888
+
+  volumeClaimTemplates:
+    - metadata:
+        name: otelcol-storage
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 2Gi
+
+  volumeMounts:
+    - name: otelcol-storage
+      mountPath: /var/lib/otelcol/storage
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+  config:
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+
+    processors:
+      memory_limiter:
+        check_interval: 1s
+        limit_percentage: 75
+        spike_limit_percentage: 15
+
+      # Conditions are OR'ed; a matching profile is dropped. No namespace means
+      # a host process (containerd shims, k3s, sshd), not a pod.
+      filter/profiles:
+        error_mode: ignore
+        profile_conditions:
+          - resource.attributes["k8s.namespace.name"] == nil
+          - resource.attributes["k8s.namespace.name"] == "kube-system"
+          - resource.attributes["k8s.namespace.name"] == "cert-manager"
+          - resource.attributes["k8s.namespace.name"] == "opentelemetry-operator-system"
+
+    extensions:
+      file_storage:
+        directory: /var/lib/otelcol/storage
+        create_directory: true
+        compaction:
+          on_rebound: true
+          directory: /var/lib/otelcol/storage/compaction
+
+    exporters:
+      otlp_grpc:
+        endpoint: lgtm.otel-observability.svc.cluster.local:4040
+        tls:
+          insecure: true
+        sending_queue:
+          enabled: true
+          storage: file_storage
+          queue_size: 1000
+        retry_on_failure:
+          enabled: true
+          initial_interval: 5s
+          max_interval: 30s
+          max_elapsed_time: 10m
+
+    service:
+      telemetry:
+        metrics:
+          level: detailed
+          readers:
+            - pull:
+                exporter:
+                  prometheus:
+                    host: '0.0.0.0'
+                    port: 8888
+                    with_resource_constant_labels:
+                      included:
+                        - service_name
+                        - collector_role
+        resource:
+          service.name: otelcol-profiles
+          collector_role: profiles
+
+      extensions: [file_storage]
+
+      pipelines:
+        profiles:
+          receivers: [otlp]
+          processors: [memory_limiter, filter/profiles]
+          exporters: [otlp_grpc]

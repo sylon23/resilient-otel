@@ -84,7 +84,8 @@ spec:
       serviceAccountName: lgtm-prometheus-discovery
       containers:
       - name: lgtm
-        image: grafana/otel-lgtm
+        image: grafana/otel-lgtm:0.41.2
+        imagePullPolicy: IfNotPresent
         ports:
           - name: grafana
             containerPort: 3000
@@ -96,6 +97,10 @@ spec:
           #   containerPort: 4318
           - name: prometheus
             containerPort: 9090
+        env:
+          # Read by run-pyroscope.sh and appended to Pyroscope's command line.
+          - name: PYROSCOPE_EXTRA_ARGS
+            value: "-retention-period=168h"
         volumeMounts:
           - name: tempo-data
             mountPath: /data/tempo
@@ -109,8 +114,9 @@ spec:
           - name: lgtm-data
             mountPath: /data/prometheus
             subPath: prometheus
-          - name: pyroscope-storage
+          - name: lgtm-data
             mountPath: /data/pyroscope
+            subPath: pyroscope
           - name: lgtm-prometheus-config
             mountPath: /otel-lgtm/prometheus.yaml
             subPath: prometheus.yaml
@@ -139,8 +145,6 @@ spec:
         - name: loki-data
           emptyDir: {}
         - name: loki-storage
-          emptyDir: {}
-        - name: pyroscope-storage
           emptyDir: {}
         - name: lgtm-prometheus-config
           configMap:
